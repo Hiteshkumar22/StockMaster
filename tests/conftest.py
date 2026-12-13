@@ -23,8 +23,11 @@ def mock_db():
 
 
 @pytest.fixture()
-def client(mock_db):
+def client(mock_db, monkeypatch):
     """Return a Flask test client wired to the isolated mongomock database."""
+    from backend.config import Config
+
+    monkeypatch.setattr(Config, "ALLOW_DEMO_MODE", True)
     app = create_app()
     app.config["TESTING"] = True
     with app.test_client() as test_client:

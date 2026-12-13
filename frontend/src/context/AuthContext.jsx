@@ -75,8 +75,20 @@ export function AuthProvider({ children }) {
     [applySession]
   );
 
+  const joinShop = useCallback(
+    async (payload) => {
+      const data = await apiRequest('/api/auth/join-shop', {
+        method: 'POST',
+        body: payload,
+      });
+      applySession(data);
+      return data;
+    },
+    [applySession]
+  );
+
   const demoLogin = useCallback(
-    async (mode = 'admin') => {
+    async (mode = 'shopkeeper') => {
       const data = await apiRequest('/api/auth/demo-login', {
         method: 'POST',
         body: { mode },
@@ -121,9 +133,13 @@ export function AuthProvider({ children }) {
         settings,
         loading,
         isAuthenticated: Boolean(user),
+        businessType: business?.business_type || 'shop',
+        isSupplier: business?.business_type === 'supplier',
+        isShop: business?.business_type !== 'supplier',
         currencySymbol: business?.currency_symbol || '₹',
         login,
         register,
+        joinShop,
         demoLogin,
         resetDemo,
         logout,

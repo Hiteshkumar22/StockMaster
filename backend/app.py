@@ -11,11 +11,14 @@ from backend.routes.audit_routes import audit_bp
 from backend.routes.auth_routes import auth_bp
 from backend.routes.category_routes import category_bp
 from backend.routes.dashboard_routes import dashboard_bp
+from backend.routes.finance_routes import finance_bp
 from backend.routes.inventory_routes import inventory_bp
+from backend.routes.pos_routes import pos_bp
 from backend.routes.product_routes import product_bp
 from backend.routes.purchase_order_routes import po_bp
 from backend.routes.report_routes import report_bp
 from backend.routes.settings_routes import settings_bp
+from backend.routes.supplier_portal_routes import supplier_portal_bp
 from backend.routes.supplier_routes import supplier_bp
 from backend.utils.validators import ApiError
 
@@ -23,6 +26,7 @@ from backend.utils.validators import ApiError
 def create_app():
     """Build and configure the Flask application instance."""
     app = Flask(__name__)
+    app.debug = not Config.IS_PRODUCTION
 
     CORS(
         app,
@@ -45,6 +49,9 @@ def create_app():
         report_bp,
         audit_bp,
         settings_bp,
+        supplier_portal_bp,
+        pos_bp,
+        finance_bp,
     ):
         app.register_blueprint(bp)
 
@@ -63,7 +70,10 @@ def create_app():
                 "service": "StockMaster API",
                 "status": "ok",
                 "database": db_status,
-                "environment": Config.FLASK_ENV,
+                "jwt_configured": Config.JWT_SECRET_CONFIGURED,
+                "demo_mode": Config.ALLOW_DEMO_MODE,
+                "debug": bool(app.debug),
+                "environment": "production" if Config.IS_PRODUCTION else Config.FLASK_ENV,
             }
         )
 

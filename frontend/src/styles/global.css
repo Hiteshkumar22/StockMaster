@@ -174,13 +174,63 @@ button {
 }
 
 /* Print Optimization */
+.receipt-print-portal {
+  display: none;
+}
+
 @media print {
+  html,
+  body {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    height: auto !important;
+    min-height: 0 !important;
+  }
+
   .sidebar,
   .topbar,
   .no-print,
   .toast-container,
-  .mobile-overlay {
+  .mobile-overlay,
+  .modal-header,
+  .modal-footer {
     display: none !important;
+  }
+
+  /* When a customer receipt is open, print ONLY the clean portal receipt */
+  body.printing-receipt .app-shell,
+  body.printing-receipt .toast-container {
+    display: none !important;
+  }
+
+  body.printing-receipt .receipt-print-portal {
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    background: #ffffff !important;
+  }
+
+  .modal-backdrop {
+    position: static !important;
+    background: none !important;
+    backdrop-filter: none !important;
+    padding: 0 !important;
+    display: block !important;
+  }
+
+  .modal-panel {
+    box-shadow: none !important;
+    border: none !important;
+    max-width: 100% !important;
+    max-height: none !important;
+  }
+
+  .modal-body {
+    padding: 0 !important;
+    overflow: visible !important;
   }
 
   .app-shell {
@@ -200,5 +250,36 @@ button {
   .card {
     box-shadow: none !important;
     border: 1px solid #cbd5e1 !important;
+  }
+
+  .receipt-print-area {
+    margin: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    overflow: hidden !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .receipt-print-area.paper-80mm {
+    width: 80mm !important;
+    max-width: 80mm !important;
+    padding: 2.5mm 3mm !important;
+  }
+
+  .receipt-print-area.paper-58mm {
+    width: 58mm !important;
+    max-width: 58mm !important;
+    padding: 2mm 2.2mm !important;
+  }
+
+  .receipt-print-area.paper-a4 {
+    width: 100% !important;
+    max-width: 190mm !important;
+    margin: 0 auto !important;
+    padding: 4mm !important;
   }
 }

@@ -19,6 +19,7 @@ export function CategoriesPage() {
   const { toast } = useToast();
   const { confirmState, confirm, handleClose } = useConfirm();
   const canManage = hasRole('Admin', 'Manager');
+  const isAdmin = hasRole('Admin');
 
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -85,7 +86,7 @@ export function CategoriesPage() {
   const handleDelete = async (cat) => {
     const ok = await confirm({
       title: 'Delete Category',
-      message: `Delete category "${cat.name}"? Deletion is only allowed if no products are assigned to this category.`,
+      message: `Delete category "${cat.name}"?`,
       confirmLabel: 'Delete',
       tone: 'danger',
     });
@@ -96,6 +97,24 @@ export function CategoriesPage() {
       toast.success('Category deleted.');
       notifyMutation();
     } catch (err) {
+      if (err.code === 'CATEGORY_IN_USE' && isAdmin) {
+        const count = err.details?.product_count ?? cat.product_count ?? 'some';
+        const forceOk = await confirm({
+          title: 'Category Has Assigned Products',
+          message: `Category "${cat.name}" still has ${count} product(s) assigned to it. Delete this category anyway and move those products to "Uncategorized"?`,
+          confirmLabel: 'Delete & Unassign',
+          tone: 'danger',
+        });
+        if (!forceOk) return;
+        try {
+          await apiRequest(`/api/categories/${cat.id}?force=true`, { method: 'DELETE' });
+          toast.success('Category deleted and products moved to Uncategorized.');
+          notifyMutation();
+        } catch (forceErr) {
+          toast.error(forceErr.message);
+        }
+        return;
+      }
       toast.error(err.message);
     }
   };

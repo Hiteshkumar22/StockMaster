@@ -209,6 +209,9 @@ def create_product():
     quantity = validate_number(data.get("quantity", 0), "Available quantity", min_val=0, allow_zero=True, as_int=True)
     min_stock_level = validate_number(data.get("min_stock_level", 10), "Minimum stock level", min_val=0, allow_zero=True, as_int=True)
     unit = sanitize_string(data.get("unit", "units"), "Unit", max_len=30) or "units"
+    brand = sanitize_string(data.get("brand", ""), "Brand", max_len=80)
+    size_label = sanitize_string(data.get("size_label", ""), "Product size", max_len=60)
+    image_url = sanitize_string(data.get("image_url", ""), "Image URL", max_len=400)
     description = sanitize_string(data.get("description", ""), "Description", max_len=500)
     status = validate_enum(data.get("status", "active"), ("active", "archived"), "Status")
 
@@ -218,6 +221,9 @@ def create_product():
         "_id": prod_id,
         "business_id": biz_id,
         "name": name,
+        "brand": brand,
+        "size_label": size_label,
+        "image_url": image_url,
         "sku": sku,
         "sku_upper": sku,
         "barcode": barcode,
@@ -340,6 +346,12 @@ def update_product(product_id):
         updates["min_stock_level"] = validate_number(data["min_stock_level"], "Minimum stock level", min_val=0, allow_zero=True, as_int=True)
     if "unit" in data:
         updates["unit"] = sanitize_string(data["unit"], "Unit", max_len=30) or "units"
+    if "brand" in data:
+        updates["brand"] = sanitize_string(data["brand"], "Brand", max_len=80)
+    if "size_label" in data:
+        updates["size_label"] = sanitize_string(data["size_label"], "Product size", max_len=60)
+    if "image_url" in data:
+        updates["image_url"] = sanitize_string(data["image_url"], "Image URL", max_len=400)
     if "description" in data:
         updates["description"] = sanitize_string(data["description"], "Description", max_len=500)
     if "status" in data:
@@ -375,10 +387,12 @@ def update_product(product_id):
 def archive_or_delete_product(product_id):
     """
     Archive a product by default, or permanently delete (Admin only) when
-    `?permanent=true` is requested and no inventory history exists.
+    `?permanent=true` is requested. Newly added products with only opening stock
+    delete directly; products with sales/PO/movement history require `?force=true`.
     """
     prod_oid = parse_object_id(product_id, "product ID")
     permanent = request.args.get("permanent", "false").lower() == "true"
+    force = request.args.get("force", "false").lower() == "true"
     db = get_db()
     biz_id = g.business_id
 
@@ -389,16 +403,38 @@ def archive_or_delete_product(product_id):
     if permanent:
         if g.current_user["role"] != "Admin":
             raise ApiError("Only Admins can permanently delete products.", 403, "FORBIDDEN")
-        tx_count = db.inventory_transactions.count_documents(
-            {"business_id": biz_id, "product_id": prod_oid}
+
+        open_po_count = db.purchase_orders.count_documents(
+            {
+                "business_id": biz_id,
+                "items.product_id": prod_oid,
+                "status": {"$in": ["pending", "accepted", "packed", "dispatched", "delivered"]},
+            }
         )
-        if tx_count > 0:
+        if open_po_count > 0:
             raise ApiError(
-                "Cannot permanently delete a product with transaction history. Archive it instead.",
+                "Cannot permanently delete a product linked to an active/pending purchase order. Cancel or complete the order first.",
+                409,
+                "PRODUCT_IN_OPEN_ORDER",
+            )
+
+        real_tx_count = db.inventory_transactions.count_documents(
+            {"business_id": biz_id, "product_id": prod_oid, "reference": {"$ne": "OPENING"}}
+        )
+        sale_count = db.sale_items.count_documents({"business_id": biz_id, "product_id": prod_oid})
+        po_count = db.purchase_orders.count_documents({"business_id": biz_id, "items.product_id": prod_oid})
+
+        if (real_tx_count > 0 or sale_count > 0 or po_count > 0) and not force:
+            raise ApiError(
+                "This product has sales, purchase order, or stock movement history. Archive it instead or confirm Force Delete.",
                 409,
                 "PRODUCT_HAS_HISTORY",
             )
+
         db.products.delete_one({"_id": prod_oid, "business_id": biz_id})
+        db.inventory_transactions.delete_many(
+            {"business_id": biz_id, "product_id": prod_oid, "reference": "OPENING"}
+        )
         db.notifications.update_many(
             {"business_id": biz_id, "entity_id": str(prod_oid), "is_resolved": False},
             {"$set": {"is_resolved": True, "resolved_at": utc_now()}},
@@ -432,3 +468,102 @@ def archive_or_delete_product(product_id):
     )
     bump_sync_version(db, biz_id)
     return jsonify({"message": "Product archived successfully.", "product": serialize_doc(archived)})
+
+
+@product_bp.route("/bulk-import", methods=["POST"])
+@require_auth
+@require_roles("Admin", "Manager")
+def bulk_import_products():
+    """Import multiple products safely while skipping duplicate SKUs."""
+    data = reject_nosql_operators(request.get_json(silent=True) or {})
+    rows = data.get("products")
+    if not isinstance(rows, list) or len(rows) == 0:
+        raise ApiError("Provide a non-empty list of products to import.", 400, "VALIDATION_ERROR")
+    if len(rows) > 100:
+        raise ApiError("Maximum 100 products can be imported per batch.", 400, "VALIDATION_ERROR")
+
+    db = get_db()
+    biz_id = g.business_id
+    now = utc_now()
+    imported = 0
+    skipped = []
+
+    for idx, row in enumerate(rows):
+        if not isinstance(row, dict):
+            skipped.append({"row": idx + 1, "reason": "Invalid row format"})
+            continue
+        try:
+            name = sanitize_string(row.get("name"), "Name", min_len=2, max_len=140, required=True)
+            sku = sanitize_string(row.get("sku"), "SKU", min_len=2, max_len=40, required=True).upper()
+            if not SKU_REGEX.match(sku):
+                raise ApiError("Invalid SKU format", 400)
+            cat_name = sanitize_string(row.get("category_name", "General"), "Category", max_len=80) or "General"
+            cat = db.categories.find_one({"business_id": biz_id, "name_lower": cat_name.lower()})
+            if not cat:
+                cat = {
+                    "_id": ObjectId(),
+                    "business_id": biz_id,
+                    "name": cat_name,
+                    "name_lower": cat_name.lower(),
+                    "description": "Imported category",
+                    "color": "#2563eb",
+                    "created_at": now,
+                    "updated_at": now,
+                }
+                db.categories.insert_one(cat)
+
+            p_price = validate_number(row.get("purchase_price", 0), "Purchase price", min_val=0, allow_zero=True)
+            s_price = validate_number(row.get("selling_price", 0), "Selling price", min_val=0, allow_zero=True)
+            qty = validate_number(row.get("quantity", 0), "Quantity", min_val=0, allow_zero=True, as_int=True)
+            min_lvl = validate_number(row.get("min_stock_level", 10), "Min stock", min_val=0, allow_zero=True, as_int=True)
+            barcode = sanitize_string(row.get("barcode", ""), "Barcode", max_len=64) or _generate_unique_barcode(db, biz_id)
+
+            doc = {
+                "_id": ObjectId(),
+                "business_id": biz_id,
+                "name": name,
+                "brand": sanitize_string(row.get("brand", ""), "Brand", max_len=80),
+                "size_label": sanitize_string(row.get("size_label", ""), "Size", max_len=60),
+                "image_url": "",
+                "sku": sku,
+                "sku_upper": sku,
+                "barcode": barcode,
+                "category_id": cat["_id"],
+                "category_name": cat["name"],
+                "supplier_id": None,
+                "supplier_name": "",
+                "purchase_price": p_price,
+                "selling_price": s_price,
+                "quantity": qty,
+                "min_stock_level": min_lvl,
+                "unit": sanitize_string(row.get("unit", "units"), "Unit", max_len=30) or "units",
+                "description": sanitize_string(row.get("description", ""), "Description", max_len=300),
+                "status": "active",
+                "created_at": now,
+                "updated_at": now,
+            }
+            db.products.insert_one(doc)
+            sync_product_alerts(db, biz_id, doc)
+            imported += 1
+        except (ApiError, DuplicateKeyError) as exc:
+            skipped.append({"row": idx + 1, "sku": row.get("sku", ""), "reason": getattr(exc, "message", "Duplicate SKU or barcode")})
+
+    if imported > 0:
+        log_audit(
+            db,
+            biz_id,
+            g.current_user,
+            "product.bulk_imported",
+            "product",
+            biz_id,
+            f"Bulk imported {imported} product(s) ({len(skipped)} skipped)",
+        )
+        bump_sync_version(db, biz_id)
+
+    return jsonify(
+        {
+            "message": f"Imported {imported} product(s).",
+            "imported_count": imported,
+            "skipped": skipped,
+        }
+    )

@@ -1,21 +1,25 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Box, UserPlus } from 'lucide-react';
+import { Box, Store, Truck, UserPlus, Users } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { validateEmail, validatePassword, validateRequired } from '../utils/validators';
 
 export function RegisterPage() {
-  const { register, isAuthenticated } = useAuth();
+  const { register, joinShop, isAuthenticated, isSupplier } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
 
+  const [accountMode, setAccountMode] = useState('shopkeeper'); // 'shopkeeper' | 'supplier' | 'employee'
   const [form, setForm] = useState({
     name: '',
     email: '',
     business_name: '',
-    industry: 'Retail & Wholesale',
+    industry: 'Retail & Karyana Store',
     phone: '',
+    address: '',
+    upi_id: '',
+    invite_code: '',
     password: '',
     confirmPassword: '',
   });
@@ -25,17 +29,25 @@ export function RegisterPage() {
 
   useEffect(() => {
     if (isAuthenticated) {
-      navigate('/dashboard', { replace: true });
+      navigate(isSupplier ? '/supplier' : '/dashboard', { replace: true });
     }
-  }, [isAuthenticated, navigate]);
+  }, [isAuthenticated, isSupplier, navigate]);
 
   const validate = () => {
     const next = {};
     const nameErr = validateRequired(form.name, 'Full name');
     if (nameErr) next.name = nameErr;
 
-    const bizErr = validateRequired(form.business_name, 'Business name');
-    if (bizErr) next.business_name = bizErr;
+    if (accountMode === 'employee') {
+      const codeErr = validateRequired(form.invite_code, 'Shop invite code');
+      if (codeErr) next.invite_code = codeErr;
+    } else {
+      const bizErr = validateRequired(
+        form.business_name,
+        accountMode === 'supplier' ? 'Distributor / Company name' : 'Shop name'
+      );
+      if (bizErr) next.business_name = bizErr;
+    }
 
     const emailErr = validateEmail(form.email);
     if (emailErr) next.email = emailErr;
@@ -57,16 +69,36 @@ export function RegisterPage() {
     try {
       setApiError('');
       setSubmitting(true);
-      await register({
-        name: form.name.trim(),
-        email: form.email.trim(),
-        business_name: form.business_name.trim(),
-        industry: form.industry,
-        phone: form.phone.trim(),
-        password: form.password,
-      });
-      toast.success('Workspace created! Welcome to StockMaster.');
-      navigate('/dashboard', { replace: true });
+      if (accountMode === 'employee') {
+        const res = await joinShop({
+          invite_code: form.invite_code.trim().toUpperCase(),
+          name: form.name.trim(),
+          email: form.email.trim(),
+          phone: form.phone.trim(),
+          password: form.password,
+        });
+        toast.success(res.message);
+        navigate(res?.business?.business_type === 'supplier' ? '/supplier' : '/dashboard', {
+          replace: true,
+        });
+      } else {
+        const res = await register({
+          account_type: accountMode,
+          name: form.name.trim(),
+          email: form.email.trim(),
+          business_name: form.business_name.trim(),
+          industry:
+            accountMode === 'supplier' ? 'Wholesale Distribution' : form.industry,
+          phone: form.phone.trim(),
+          address: form.address.trim(),
+          upi_id: form.upi_id.trim(),
+          password: form.password,
+        });
+        toast.success('Account created! Follow the quick setup steps on your dashboard.');
+        navigate(res?.business?.business_type === 'supplier' ? '/supplier' : '/dashboard', {
+          replace: true,
+        });
+      }
     } catch (err) {
       setApiError(err.message);
     } finally {
@@ -75,6 +107,15 @@ export function RegisterPage() {
   };
 
   const setField = (field) => (e) => setForm((prev) => ({ ...prev, [field]: e.target.value }));
+
+  const roleNotes = {
+    shopkeeper:
+      'For retail / karyana shop owners: buy stock from suppliers, sell to walk-in customers, print bills, and track profit.',
+    supplier:
+      'For wholesale distributors: list products with wholesale prices, accept shopkeeper orders, dispatch deliveries, and verify payments.',
+    employee:
+      'For shop cashiers / staff: join an existing shop using an authorized Invite Code from your Shop Owner.',
+  };
 
   return (
     <div className="auth-page">
@@ -88,11 +129,11 @@ export function RegisterPage() {
 
         <div>
           <h1 style={{ color: '#ffffff', fontSize: '2rem', marginBottom: 14 }}>
-            Launch your cloud inventory workspace in seconds.
+            Choose the account built for your role.
           </h1>
-          <p style={{ color: '#cbd5e1', maxWidth: 420 }}>
-            Every registration provisions an isolated business tenant in MongoDB Atlas with
-            full Admin control, team role invites, and automated alert monitoring.
+          <p style={{ color: '#cbd5e1', maxWidth: 430 }}>
+            Shopkeepers and Suppliers get separate tailored portals. Walk-in customers never need to
+            register, and Shop Employees join securely with an owner invite code.
           </p>
         </div>
 
@@ -102,12 +143,52 @@ export function RegisterPage() {
       </div>
 
       <div className="auth-main">
-        <div className="card auth-card" style={{ maxWidth: 500 }}>
-          <div style={{ marginBottom: 20 }}>
-            <h2 style={{ fontSize: '1.5rem' }}>Create Business Account</h2>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginTop: 4 }}>
-              Set up your store or warehouse workspace.
+        <div className="card auth-card" style={{ maxWidth: 540 }}>
+          <div style={{ marginBottom: 16 }}>
+            <h2 style={{ fontSize: '1.5rem' }}>Create Account</h2>
+            <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', marginTop: 4 }}>
+              Select your account type first:
             </p>
+          </div>
+
+          <div className="role-grid" style={{ marginBottom: 12 }}>
+            <button
+              type="button"
+              className={`role-choice ${accountMode === 'shopkeeper' ? 'selected' : ''}`}
+              onClick={() => setAccountMode('shopkeeper')}
+            >
+              <Store size={18} color="var(--primary)" />
+              <strong style={{ fontSize: '0.86rem' }}>Shopkeeper</strong>
+              <span style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>
+                Own a retail shop
+              </span>
+            </button>
+            <button
+              type="button"
+              className={`role-choice ${accountMode === 'supplier' ? 'selected' : ''}`}
+              onClick={() => setAccountMode('supplier')}
+            >
+              <Truck size={18} color="var(--success)" />
+              <strong style={{ fontSize: '0.86rem' }}>Supplier</strong>
+              <span style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>
+                Wholesale distributor
+              </span>
+            </button>
+            <button
+              type="button"
+              className={`role-choice ${accountMode === 'employee' ? 'selected' : ''}`}
+              onClick={() => setAccountMode('employee')}
+            >
+              <Users size={18} color="var(--warning)" />
+              <strong style={{ fontSize: '0.86rem' }}>Shop Employee</strong>
+              <span style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>
+                Join via invite code
+              </span>
+            </button>
+          </div>
+
+          <div className="alert-banner info" style={{ marginBottom: 14, fontSize: '0.82rem' }}>
+            {roleNotes[accountMode]}
           </div>
 
           {apiError && (
@@ -126,7 +207,7 @@ export function RegisterPage() {
                 className={`form-control ${errors.name ? 'error' : ''}`}
                 value={form.name}
                 onChange={setField('name')}
-                placeholder="Hitesh Kumar"
+                placeholder="Rajat Sharma"
               />
               {errors.name && <span className="form-error">{errors.name}</span>}
             </div>
@@ -146,7 +227,7 @@ export function RegisterPage() {
 
             <div className="form-group full">
               <label className="form-label" htmlFor="reg-email">
-                Work Email<span className="form-required">*</span>
+                Email Address<span className="form-required">*</span>
               </label>
               <input
                 id="reg-email"
@@ -154,42 +235,75 @@ export function RegisterPage() {
                 className={`form-control ${errors.email ? 'error' : ''}`}
                 value={form.email}
                 onChange={setField('email')}
-                placeholder="owner@business.com"
+                placeholder="you@example.com"
               />
               {errors.email && <span className="form-error">{errors.email}</span>}
             </div>
 
-            <div className="form-group">
-              <label className="form-label" htmlFor="reg-biz">
-                Business / Store Name<span className="form-required">*</span>
-              </label>
-              <input
-                id="reg-biz"
-                className={`form-control ${errors.business_name ? 'error' : ''}`}
-                value={form.business_name}
-                onChange={setField('business_name')}
-                placeholder="Metro Retail Hub"
-              />
-              {errors.business_name && <span className="form-error">{errors.business_name}</span>}
-            </div>
+            {accountMode === 'employee' ? (
+              <div className="form-group full">
+                <label className="form-label" htmlFor="reg-invite">
+                  Authorized Shop Invite Code<span className="form-required">*</span>
+                </label>
+                <input
+                  id="reg-invite"
+                  className={`form-control mono ${errors.invite_code ? 'error' : ''}`}
+                  value={form.invite_code}
+                  onChange={setField('invite_code')}
+                  placeholder="e.g. SM-A1B2C3 (ask your Shop Owner)"
+                />
+                {errors.invite_code && <span className="form-error">{errors.invite_code}</span>}
+              </div>
+            ) : (
+              <>
+                <div className="form-group">
+                  <label className="form-label" htmlFor="reg-biz">
+                    {accountMode === 'supplier' ? 'Distributor Name' : 'Shop / Store Name'}
+                    <span className="form-required">*</span>
+                  </label>
+                  <input
+                    id="reg-biz"
+                    className={`form-control ${errors.business_name ? 'error' : ''}`}
+                    value={form.business_name}
+                    onChange={setField('business_name')}
+                    placeholder={
+                      accountMode === 'supplier'
+                        ? 'Rajat Beverages Distributor'
+                        : 'Rajat Karyana Store'
+                    }
+                  />
+                  {errors.business_name && (
+                    <span className="form-error">{errors.business_name}</span>
+                  )}
+                </div>
 
-            <div className="form-group">
-              <label className="form-label" htmlFor="reg-ind">
-                Industry
-              </label>
-              <select
-                id="reg-ind"
-                className="form-control"
-                value={form.industry}
-                onChange={setField('industry')}
-              >
-                <option value="Retail & Wholesale">Retail &amp; Wholesale</option>
-                <option value="Supermarket & Grocery">Supermarket &amp; Grocery</option>
-                <option value="Warehouse & Logistics">Warehouse &amp; Logistics</option>
-                <option value="Electronics & Hardware">Electronics &amp; Hardware</option>
-                <option value="Pharmacy & Healthcare">Pharmacy &amp; Healthcare</option>
-              </select>
-            </div>
+                <div className="form-group">
+                  <label className="form-label" htmlFor="reg-upi">
+                    Your UPI ID (Optional — for direct payments)
+                  </label>
+                  <input
+                    id="reg-upi"
+                    className="form-control mono"
+                    value={form.upi_id}
+                    onChange={setField('upi_id')}
+                    placeholder="yourname@okicici"
+                  />
+                </div>
+
+                <div className="form-group full">
+                  <label className="form-label" htmlFor="reg-address">
+                    Shop / Warehouse Address
+                  </label>
+                  <input
+                    id="reg-address"
+                    className="form-control"
+                    value={form.address}
+                    onChange={setField('address')}
+                    placeholder="Shop 14, Main Market Road, City"
+                  />
+                </div>
+              </>
+            )}
 
             <div className="form-group">
               <label className="form-label" htmlFor="reg-pw">
@@ -226,7 +340,13 @@ export function RegisterPage() {
             <div className="form-group full" style={{ marginTop: 6 }}>
               <button type="submit" className="btn btn-primary btn-lg" disabled={submitting}>
                 <UserPlus size={17} />
-                {submitting ? 'Creating workspace...' : 'Create Workspace'}
+                {submitting
+                  ? 'Creating account...'
+                  : accountMode === 'employee'
+                  ? 'Join Existing Shop'
+                  : accountMode === 'supplier'
+                  ? 'Create Supplier Account'
+                  : 'Create Shopkeeper Account'}
               </button>
             </div>
           </form>

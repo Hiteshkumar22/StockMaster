@@ -174,8 +174,13 @@ def update_category(category_id):
 @require_auth
 @require_roles("Admin", "Manager")
 def delete_category(category_id):
-    """Delete a category only when no products reference it."""
+    """
+    Delete a category safely when unused, reassign products via `?reassign_to=<id>`,
+    or force-delete (Admin only) via `?force=true` moving products to Uncategorized.
+    """
     cat_oid = parse_object_id(category_id, "category ID")
+    force = request.args.get("force", "false").lower() == "true"
+    reassign_to = request.args.get("reassign_to", "").strip()
     db = get_db()
     biz_id = g.business_id
 
@@ -187,12 +192,31 @@ def delete_category(category_id):
         {"business_id": biz_id, "category_id": cat_oid}
     )
     if linked_count > 0:
-        raise ApiError(
-            f"Cannot delete category '{cat['name']}': {linked_count} product(s) are assigned to it. Reassign or remove them first.",
-            409,
-            "CATEGORY_IN_USE",
-            {"product_count": linked_count},
-        )
+        if reassign_to:
+            target_oid = parse_object_id(reassign_to, "target category ID")
+            if target_oid == cat_oid:
+                raise ApiError("Cannot reassign products to the same category being deleted.", 400, "VALIDATION_ERROR")
+            target_cat = db.categories.find_one({"_id": target_oid, "business_id": biz_id})
+            if not target_cat:
+                raise ApiError("Target category not found.", 404, "CATEGORY_NOT_FOUND")
+            db.products.update_many(
+                {"business_id": biz_id, "category_id": cat_oid},
+                {"$set": {"category_id": target_oid, "category_name": target_cat["name"], "updated_at": utc_now()}},
+            )
+        elif force:
+            if g.current_user["role"] != "Admin":
+                raise ApiError("Only Admins can force-delete a category with linked products.", 403, "FORBIDDEN")
+            db.products.update_many(
+                {"business_id": biz_id, "category_id": cat_oid},
+                {"$set": {"category_id": None, "category_name": "Uncategorized", "updated_at": utc_now()}},
+            )
+        else:
+            raise ApiError(
+                f"Cannot delete category '{cat['name']}': {linked_count} product(s) are assigned to it. Reassign or remove them first.",
+                409,
+                "CATEGORY_IN_USE",
+                {"product_count": linked_count},
+            )
 
     db.categories.delete_one({"_id": cat_oid, "business_id": biz_id})
     log_audit(

@@ -196,3 +196,29 @@ StockMaster uses **MongoDB Atlas** (document-oriented NoSQL cloud database) with
 - **Purpose:** Per-business preferences (theme, alert toggles, default minimum stock threshold, barcode prefix).
 - **Required Fields:** `business_id`, `low_stock_default`, `auto_generate_alerts`, `allow_negative_stock`, `theme`, `notifications`
 - **Indexes:** `{ business_id: 1 }` (Unique)
+
+## 11. `supplier_products` (B2B Wholesale Listings)
+- **Purpose:** Wholesale product catalog published by registered Supplier businesses (`business_type: "supplier"`).
+- **Indexes:** `{ supplier_business_id: 1, sku_upper: 1 }` (Unique), `{ status: 1, category_name: 1 }`
+- **Key Fields:** `supplier_business_id`, `supplier_name`, `name`, `brand`, `category_name`, `size_label`, `sku`, `barcode`, `wholesale_price`, `mrp`, `available_quantity`, `reserved_quantity`, `min_order_quantity`, `image_url`, `status`.
+
+## 12. `sales` (POS Customer Bills)
+- **Purpose:** Immutable record of walk-in customer POS sales and printable receipts, freezing historical selling price and cost price at sale time.
+- **Indexes:** `{ business_id: 1, bill_number: 1 }` (Unique), `{ business_id: 1, idempotency_key: 1 }` (Unique partial), `{ business_id: 1, created_at: -1 }`
+- **Key Fields:** `business_id`, `bill_number`, `cashier_id`, `cashier_name`, `customer_name`, `customer_phone`, `items[]` (`product_id`, `quantity`, `selling_price`, `cost_price_at_sale`, `line_total`, `line_cogs`, `line_profit`), `subtotal`, `discount`, `tax_rate`, `tax_amount`, `total_amount`, `total_cogs`, `gross_profit`, `payment_method`, `payment_status`, `cash_received`, `change_returned`.
+
+## 13. `expenses`
+- **Purpose:** Records shop operating costs (`Electricity`, `Shop Rent`, `Transportation`, `Employee Salary`, `Maintenance`, `Other`) for Net Profit calculation.
+- **Indexes:** `{ business_id: 1, expense_date: -1 }`
+
+## 14. `payment_records`
+- **Purpose:** Tracks incoming POS receipts and outgoing B2B supplier payments (never holds platform funds; distinguishes submitted vs manually verified payments).
+- **Indexes:** `{ business_id: 1, created_at: -1 }`, `{ counterparty_business_id: 1, created_at: -1 }`
+
+## 15. `invitations`
+- **Purpose:** Stores owner-issued employee invite codes (`SM-XXXXXX`) with status (`pending`, `accepted`, `revoked`).
+- **Indexes:** `{ invite_code: 1 }` (Unique), `{ business_id: 1, status: 1 }`
+
+---
+
+*(Note: `businesses` also stores `business_type: "shop" | "supplier"`, `upi_id`, `account_holder_name`, `tax_rate`, and `onboarding_completed`; `purchase_orders` stores `order_mode: "b2b" | "manual"`, `supplier_business_id`, `status_history[]`, and `payment_status`.)*

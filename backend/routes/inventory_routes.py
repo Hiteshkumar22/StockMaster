@@ -82,7 +82,7 @@ def adjust_stock():
     """Perform a stock audit adjustment (Manager/Admin only)."""
     data = reject_nosql_operators(request.get_json(silent=True) or {})
     adj_mode = sanitize_string(data.get("mode", "adjustment_set"), "Adjustment mode", required=True)
-    if adj_mode not in ("adjustment_add", "adjustment_sub", "adjustment_set"):
+    if adj_mode not in ("adjustment_add", "adjustment_sub", "adjustment_set", "damaged", "expired"):
         raise ApiError("Invalid adjustment mode.", 400, "VALIDATION_ERROR")
 
     tx, product = record_stock_movement(

@@ -22,16 +22,27 @@ class Config:
     MONGO_DB_NAME = os.getenv("MONGO_DB_NAME", "stockmaster")
 
     # Never hardcode a production JWT secret; generate ephemeral fallback only in local dev/test
-    _env_jwt = os.getenv("JWT_SECRET", "")
+    _env_jwt = os.getenv("JWT_SECRET", "").strip()
+    JWT_SECRET_CONFIGURED = bool(_env_jwt)
     JWT_SECRET = _env_jwt if _env_jwt else secrets.token_hex(32)
     JWT_EXPIRES_HOURS = int(os.getenv("JWT_EXPIRES_HOURS", "24"))
     JWT_ALGORITHM = "HS256"
 
-    CORS_ORIGINS = [
-        origin.strip()
+    _cors_list = [
+        origin.strip().rstrip("/")
         for origin in os.getenv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",")
         if origin.strip()
     ]
+    for _vercel_host in (
+        os.getenv("VERCEL_URL", "").strip(),
+        os.getenv("VERCEL_BRANCH_URL", "").strip(),
+        os.getenv("VERCEL_PROJECT_PRODUCTION_URL", "").strip(),
+    ):
+        if _vercel_host:
+            _origin = f"https://{_vercel_host}"
+            if _origin not in _cors_list:
+                _cors_list.append(_origin)
+    CORS_ORIGINS = _cors_list
 
     ALLOW_DEMO_MODE = os.getenv("ALLOW_DEMO_MODE", "true").lower() == "true"
 
@@ -39,3 +50,5 @@ class Config:
     ROLES = ("Admin", "Manager", "Employee")
     MANAGER_AND_ABOVE = ("Admin", "Manager")
     ADMIN_ONLY = ("Admin",)
+    BUSINESS_TYPES = ("shop", "supplier")
+    ACCOUNT_TYPES = ("shopkeeper", "supplier", "employee")

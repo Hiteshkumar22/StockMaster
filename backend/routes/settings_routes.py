@@ -92,6 +92,54 @@ def update_business_profile():
     return jsonify({"message": "Business profile updated.", "business": serialize_doc(updated_biz)})
 
 
+@settings_bp.route("/payment", methods=["PUT", "PATCH"])
+@require_auth
+@require_roles("Admin")
+def update_payment_settings():
+    """Update direct merchant UPI & tax settings (Business Owner / Admin only, audited)."""
+    if g.business.get("is_demo"):
+        raise ApiError(
+            "Demo workspaces keep simulated payment settings locked to protect against real UPI links.",
+            403,
+            "DEMO_PROTECTED",
+        )
+    data = reject_nosql_operators(request.get_json(silent=True) or {})
+    upi_id = sanitize_string(data.get("upi_id", ""), "UPI ID", max_len=100)
+    if upi_id and "@" not in upi_id:
+        raise ApiError("UPI ID must contain '@' (for example: myshop@okicici).", 400, "VALIDATION_ERROR")
+    account_holder = sanitize_string(
+        data.get("account_holder_name") or g.business["name"], "Account holder name", max_len=120
+    )
+    tax_rate = validate_number(data.get("tax_rate", 0), "Tax rate (%)", min_val=0, allow_zero=True)
+    if tax_rate > 50:
+        raise ApiError("Tax rate cannot exceed 50%.", 400, "VALIDATION_ERROR")
+
+    db = get_db()
+    db.businesses.update_one(
+        {"_id": g.business_id},
+        {
+            "$set": {
+                "upi_id": upi_id,
+                "account_holder_name": account_holder,
+                "tax_rate": tax_rate,
+                "updated_at": utc_now(),
+            }
+        },
+    )
+    updated = db.businesses.find_one({"_id": g.business_id})
+    log_audit(
+        db,
+        g.business_id,
+        g.current_user,
+        "settings.payment_updated",
+        "business",
+        g.business_id,
+        f"Updated merchant payment settings (UPI: {upi_id or 'cleared'}, Tax: {tax_rate}%)",
+    )
+    bump_sync_version(db, g.business_id)
+    return jsonify({"message": "Payment settings saved.", "business": serialize_doc(updated)})
+
+
 @settings_bp.route("/preferences", methods=["PUT", "PATCH"])
 @require_auth
 def update_preferences():

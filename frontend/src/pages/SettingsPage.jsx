@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Building2, KeyRound, Plus, Settings as SettingsIcon, User, Users } from 'lucide-react';
-import { apiRequest } from '../services/api';
+import { Building2, Copy, KeyRound, Plus, QrCode, Settings as SettingsIcon, Trash2, User, Users } from 'lucide-react';
+import { apiRequest, setStoredToken } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../context/ToastContext';
@@ -20,8 +20,14 @@ export function SettingsPage() {
   // User Profile
   const [profileForm, setProfileForm] = useState({
     name: user?.name || '',
+    email: user?.email || '',
     phone: user?.phone || '',
+    current_password: '',
   });
+  const isEmailChanged =
+    Boolean(user) &&
+    !user.is_demo_account &&
+    profileForm.email.trim().toLowerCase() !== (user.email || '').toLowerCase();
 
   // Password Change
   const [pwForm, setPwForm] = useState({
@@ -54,9 +60,19 @@ export function SettingsPage() {
     },
   });
 
-  // Team Management
+  // Team & Invitations Management
   const [team, setTeam] = useState([]);
+  const [invitations, setInvitations] = useState([]);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteRole, setInviteRole] = useState('Employee');
   const [teamModalOpen, setTeamModalOpen] = useState(false);
+
+  // Direct Merchant Payment Settings (Owner/Admin only)
+  const [payForm, setPayForm] = useState({
+    upi_id: business?.upi_id || '',
+    account_holder_name: business?.account_holder_name || business?.name || '',
+    tax_rate: String(business?.tax_rate ?? 0),
+  });
   const [newMember, setNewMember] = useState({
     name: '',
     email: '',
@@ -68,12 +84,62 @@ export function SettingsPage() {
   const loadTeam = useCallback(async () => {
     if (!canManageTeam) return;
     try {
-      const res = await apiRequest('/api/auth/users');
-      setTeam(res.users || []);
+      const [usrRes, invRes] = await Promise.all([
+        apiRequest('/api/auth/users'),
+        apiRequest('/api/auth/invitations'),
+      ]);
+      setTeam(usrRes.users || []);
+      setInvitations(invRes.invitations || []);
     } catch {
       // ignore
     }
   }, [canManageTeam]);
+
+  const handlePaymentSave = async (e) => {
+    e.preventDefault();
+    try {
+      setSaving(true);
+      const res = await apiRequest('/api/settings/payment', {
+        method: 'PUT',
+        body: {
+          upi_id: payForm.upi_id.trim(),
+          account_holder_name: payForm.account_holder_name.trim(),
+          tax_rate: Number(payForm.tax_rate || 0),
+        },
+      });
+      setBusiness(res.business);
+      toast.success('Payment & UPI settings saved and audited.');
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCreateInvite = async (e) => {
+    e.preventDefault();
+    try {
+      const res = await apiRequest('/api/auth/invitations', {
+        method: 'POST',
+        body: { email: inviteEmail.trim(), role: inviteRole },
+      });
+      toast.success(`Invite code created: ${res.invitation.invite_code}`);
+      setInviteEmail('');
+      loadTeam();
+    } catch (err) {
+      toast.error(err.message);
+    }
+  };
+
+  const handleRevokeInvite = async (id) => {
+    try {
+      await apiRequest(`/api/auth/invitations/${id}`, { method: 'DELETE' });
+      toast.success('Invitation revoked.');
+      loadTeam();
+    } catch (err) {
+      toast.error(err.message);
+    }
+  };
 
   useEffect(() => {
     loadTeam();
@@ -81,14 +147,36 @@ export function SettingsPage() {
 
   const handleProfileSave = async (e) => {
     e.preventDefault();
+    if (isEmailChanged && !profileForm.current_password) {
+      toast.error('Please enter your current password to confirm changing your email.');
+      return;
+    }
     try {
       setSaving(true);
+      const body = {
+        name: profileForm.name,
+        phone: profileForm.phone,
+      };
+      if (!user?.is_demo_account) {
+        body.email = profileForm.email.trim();
+      }
+      if (isEmailChanged) {
+        body.current_password = profileForm.current_password;
+      }
       const res = await apiRequest('/api/auth/profile', {
         method: 'PUT',
-        body: profileForm,
+        body,
       });
+      if (res.token) {
+        setStoredToken(res.token);
+      }
       setUser(res.user);
-      toast.success('Profile updated.');
+      setProfileForm((p) => ({
+        ...p,
+        email: res.user?.email || p.email,
+        current_password: '',
+      }));
+      toast.success(isEmailChanged ? 'Profile and login email updated.' : 'Profile updated.');
     } catch (err) {
       toast.error(err.message);
     } finally {
@@ -227,13 +315,20 @@ export function SettingsPage() {
         >
           <Building2 size={16} /> Business Profile
         </button>
+        <button
+          type="button"
+          className={`tab-btn ${activeTab === 'payment' ? 'active' : ''}`}
+          onClick={() => setActiveTab('payment')}
+        >
+          <QrCode size={16} /> Payment &amp; UPI Settings
+        </button>
         {canManageTeam && (
           <button
             type="button"
             className={`tab-btn ${activeTab === 'team' ? 'active' : ''}`}
             onClick={() => setActiveTab('team')}
           >
-            <Users size={16} /> Team &amp; RBAC
+            <Users size={16} /> Employees &amp; Invites
           </button>
         )}
       </div>
@@ -245,9 +340,43 @@ export function SettingsPage() {
           </h2>
           <form onSubmit={handleProfileSave} className="form-grid">
             <div className="form-group full">
-              <label className="form-label">Email Address</label>
-              <input className="form-control" disabled value={user?.email || ''} />
+              <label className="form-label" htmlFor="profile-email">
+                Email Address
+              </label>
+              <input
+                id="profile-email"
+                type="email"
+                className="form-control"
+                required
+                disabled={Boolean(user?.is_demo_account)}
+                value={profileForm.email}
+                onChange={(e) => setProfileForm((p) => ({ ...p, email: e.target.value }))}
+              />
+              {user?.is_demo_account && (
+                <span className="form-hint">
+                  Demo account email is locked so shared recruiter logins continue working.
+                </span>
+              )}
             </div>
+            {isEmailChanged && (
+              <div className="form-group full">
+                <label className="form-label" htmlFor="profile-current-pw">
+                  Current Password (required to confirm email change)
+                  <span className="form-required">*</span>
+                </label>
+                <input
+                  id="profile-current-pw"
+                  type="password"
+                  className="form-control"
+                  required
+                  value={profileForm.current_password}
+                  onChange={(e) =>
+                    setProfileForm((p) => ({ ...p, current_password: e.target.value }))
+                  }
+                  placeholder="Enter your current login password"
+                />
+              </div>
+            )}
             <div className="form-group">
               <label className="form-label">Full Name</label>
               <input
@@ -470,8 +599,160 @@ export function SettingsPage() {
         </div>
       )}
 
+      {activeTab === 'payment' && (
+        <div className="card card-body" style={{ maxWidth: 680 }}>
+          <h2 className="card-title" style={{ marginBottom: 8 }}>
+            Direct Merchant UPI &amp; Billing Tax Settings
+          </h2>
+          <p className="card-subtitle" style={{ marginBottom: 16 }}>
+            Payments always go directly to your configured UPI ID. Only Business Owners (Admin) can
+            edit these details, and all changes are recorded in Audit Logs.
+          </p>
+          {business?.is_demo ? (
+            <div className="alert-banner info">
+              Demo workspace keeps simulated payment settings locked so no real UPI QR codes are generated.
+            </div>
+          ) : (
+            <form onSubmit={handlePaymentSave} className="form-grid">
+              <div className="form-group">
+                <label className="form-label">Your Business UPI ID</label>
+                <input
+                  className="form-control mono"
+                  disabled={!isAdmin}
+                  value={payForm.upi_id}
+                  onChange={(e) => setPayForm((p) => ({ ...p, upi_id: e.target.value }))}
+                  placeholder="mybusiness@okicici"
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Account Holder / Payee Name</label>
+                <input
+                  className="form-control"
+                  disabled={!isAdmin}
+                  value={payForm.account_holder_name}
+                  onChange={(e) => setPayForm((p) => ({ ...p, account_holder_name: e.target.value }))}
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Default POS Bill Tax Rate (%)</label>
+                <input
+                  type="number"
+                  min="0"
+                  max="50"
+                  step="0.1"
+                  className="form-control"
+                  disabled={!isAdmin}
+                  value={payForm.tax_rate}
+                  onChange={(e) => setPayForm((p) => ({ ...p, tax_rate: e.target.value }))}
+                />
+              </div>
+              {isAdmin && (
+                <div className="form-group full">
+                  <button type="submit" className="btn btn-primary" disabled={saving}>
+                    {saving ? 'Saving...' : 'Save Payment Settings'}
+                  </button>
+                </div>
+              )}
+            </form>
+          )}
+        </div>
+      )}
+
       {activeTab === 'team' && canManageTeam && (
-        <div className="card">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          {isAdmin && (
+            <div className="card card-body">
+              <h2 className="card-title" style={{ marginBottom: 6 }}>
+                Invite Shop / Staff Employee
+              </h2>
+              <p className="card-subtitle" style={{ marginBottom: 12 }}>
+                Generate an authorized invite code so an employee can register and join your
+                business without receiving Owner (Admin) permissions.
+              </p>
+              <form onSubmit={handleCreateInvite} style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'end' }}>
+                <div className="form-group" style={{ flex: '1 1 220px' }}>
+                  <label className="form-label">Restrict to Email (Optional)</label>
+                  <input
+                    type="email"
+                    className="form-control"
+                    value={inviteEmail}
+                    onChange={(e) => setInviteEmail(e.target.value)}
+                    placeholder="staff@example.com (leave blank for any)"
+                  />
+                </div>
+                <div className="form-group" style={{ width: 150 }}>
+                  <label className="form-label">Assigned Role</label>
+                  <select
+                    className="form-control"
+                    value={inviteRole}
+                    onChange={(e) => setInviteRole(e.target.value)}
+                  >
+                    <option value="Employee">Employee</option>
+                    <option value="Manager">Manager</option>
+                  </select>
+                </div>
+                <button type="submit" className="btn btn-primary">
+                  <Plus size={15} /> Generate Invite Code
+                </button>
+              </form>
+
+              {invitations.length > 0 && (
+                <div className="table-wrap" style={{ marginTop: 14 }}>
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Invite Code</th>
+                        <th>Role</th>
+                        <th>Email Restriction</th>
+                        <th>Status</th>
+                        <th style={{ textAlign: 'right' }}>Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {invitations.map((inv) => (
+                        <tr key={inv.id}>
+                          <td className="mono" style={{ fontWeight: 700 }}>{inv.invite_code}</td>
+                          <td><StatusBadge status={inv.role} /></td>
+                          <td>{inv.email || 'Any matching invite code'}</td>
+                          <td><StatusBadge status={inv.status === 'accepted' ? 'received' : inv.status === 'revoked' ? 'cancelled' : 'pending'} /></td>
+                          <td style={{ textAlign: 'right' }}>
+                            <div style={{ display: 'inline-flex', gap: 6 }}>
+                              {inv.status === 'pending' && (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="btn btn-ghost btn-icon"
+                                    title="Copy Invite Code"
+                                    onClick={() => {
+                                      navigator.clipboard?.writeText(inv.invite_code);
+                                      toast.success(`Copied ${inv.invite_code}`);
+                                    }}
+                                  >
+                                    <Copy size={14} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="btn btn-ghost btn-icon"
+                                    style={{ color: 'var(--danger-text)' }}
+                                    title="Revoke"
+                                    onClick={() => handleRevokeInvite(inv.id)}
+                                  >
+                                    <Trash2 size={14} />
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="card">
           <div className="card-header">
             <div>
               <h2 className="card-title">Team Members &amp; Role Access</h2>
@@ -527,6 +808,7 @@ export function SettingsPage() {
                 ))}
               </tbody>
             </table>
+          </div>
           </div>
         </div>
       )}

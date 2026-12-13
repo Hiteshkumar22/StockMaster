@@ -100,4 +100,29 @@ Content Type: `application/json`
 | `GET` | `/api/audit-logs` | Any User | Paginated audit trail filtered by `entity_type` and `search`. |
 | `GET` | `/api/settings` | Any User | Fetches business profile and workspace settings. |
 | `PUT` | `/api/settings/business` | Admin | Updates business name, industry, currency, contact info. |
+| `PUT` | `/api/settings/payment` | Admin | Updates merchant UPI ID, payee name, and default POS tax % (audited). |
 | `PUT` | `/api/settings/preferences` | Any User | Updates theme & notification toggles (Admin/Manager can also update inventory thresholds). |
+
+## B2B Marketplace, Supplier Portal, POS & Finance
+
+| Method | Endpoint | Auth / Role | Description |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/api/auth/invitations` | Admin | Creates an employee invite code (`SM-XXXXXX`). |
+| `POST` | `/api/auth/join-shop` | Public | Employee joins an existing business via authorized invite code. |
+| `GET` | `/api/marketplace/products` | Any User | Lists active wholesale listings from registered suppliers (demo-isolated). |
+| `GET` | `/api/supplier-portal/dashboard` | Supplier | Supplier KPIs, order status counts, and buyer summary. |
+| `GET`/`POST` | `/api/supplier-portal/products` | Supplier | Lists or publishes wholesale products in Supplier catalog. |
+| `PUT` | `/api/supplier-portal/products/:id` | Supplier | Updates wholesale price, available stock, or MOQ. |
+| `GET` | `/api/purchase-orders/supplier` | Supplier | Lists incoming shopkeeper B2B orders. |
+| `POST` | `/api/purchase-orders/b2b` | Shop Admin/Mgr | Places B2B marketplace order, splits by supplier, reserves stock, and notifies suppliers. |
+| `POST` | `/api/purchase-orders/:id/supplier-action` | Supplier | Progresses order (`accepted`, `rejected`, `packed`, `dispatched`, `delivered`). |
+| `GET` | `/api/purchase-orders/:id/upi-qr` | Shopkeeper | Generates direct-to-supplier UPI URI (simulated in demo mode). |
+| `POST` | `/api/purchase-orders/:id/submit-payment` | Shop Admin/Mgr | Submits payment reference (`payment_submitted`) for supplier verification. |
+| `POST` | `/api/purchase-orders/:id/confirm-payment` | Supplier | Supplier manually confirms payment receipt (`paid`). |
+| `POST` | `/api/pos/upi-qr-payload` | Shop User | Generates direct-to-shop UPI QR payload (simulated in demo mode). |
+| `POST` | `/api/pos/sales` | Shop User | Completes POS sale, deducts stock atomically, freezes COGS/price, returns bill. |
+| `GET` | `/api/pos/sales` & `/:id` | Shop User | Lists/fetches completed customer bills for safe read-only reprinting. |
+| `GET` | `/api/finance/summary` | Shop Admin/Mgr | Calculates Today/Weekly/Monthly Sales, COGS, Gross Profit, Expenses & Net Profit. |
+| `GET`/`POST`/`DELETE` | `/api/finance/expenses` | Shop Admin/Mgr | Records and manages shop operating expenses. |
+| `GET` | `/api/finance/payments` | Any User | Lists incoming POS and outgoing B2B payment records. |
+| `POST` | `/api/products/bulk-import` | Shop Admin/Mgr | Imports up to 100 products safely per batch. |

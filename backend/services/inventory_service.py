@@ -16,6 +16,8 @@ VALID_MOVEMENT_TYPES = (
     "adjustment_add",
     "adjustment_sub",
     "adjustment_set",
+    "damaged",
+    "expired",
 )
 
 
@@ -103,7 +105,7 @@ def record_stock_movement(
                 session=session,
             )
             previous_qty = int(updated["quantity"]) - delta
-        elif movement_type in ("stock_out", "adjustment_sub"):
+        elif movement_type in ("stock_out", "adjustment_sub", "damaged", "expired"):
             delta = -qty
             # Atomic conditional update guarantees quantity never drops below 0
             updated = db.products.find_one_and_update(

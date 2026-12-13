@@ -31,8 +31,20 @@ def verify_password(plain_password, password_hash):
         return False
 
 
+def _require_jwt_secret():
+    """Ensure production serverless deployments never sign/verify with an ephemeral secret."""
+    if Config.IS_PRODUCTION and not Config.JWT_SECRET_CONFIGURED:
+        raise ApiError(
+            "Server JWT_SECRET environment variable is not configured.",
+            503,
+            "JWT_NOT_CONFIGURED",
+        )
+    return Config.JWT_SECRET
+
+
 def create_access_token(user_doc):
     """Issue a signed JWT containing user ID, business ID, and role."""
+    secret = _require_jwt_secret()
     now = utc_now()
     payload = {
         "sub": str(user_doc["_id"]),
@@ -42,15 +54,16 @@ def create_access_token(user_doc):
         "iat": int(now.timestamp()),
         "exp": int((now + timedelta(hours=Config.JWT_EXPIRES_HOURS)).timestamp()),
     }
-    return jwt.encode(payload, Config.JWT_SECRET, algorithm=Config.JWT_ALGORITHM)
+    return jwt.encode(payload, secret, algorithm=Config.JWT_ALGORITHM)
 
 
 def decode_access_token(token):
     """Decode and validate a JWT access token."""
+    secret = _require_jwt_secret()
     try:
         return jwt.decode(
             token,
-            Config.JWT_SECRET,
+            secret,
             algorithms=[Config.JWT_ALGORITHM],
         )
     except jwt.ExpiredSignatureError:
@@ -93,9 +106,30 @@ def require_auth(fn):
         g.current_user = user
         g.business = business
         g.business_id = business_id
+        g.business_type = business.get("business_type", "shop")
         return fn(*args, **kwargs)
 
     return wrapper
+
+
+def require_business_type(*allowed_types):
+    """Ensure endpoint is accessed only by authorized business type ('shop' or 'supplier')."""
+
+    def decorator(fn):
+        @wraps(fn)
+        def wrapper(*args, **kwargs):
+            btype = getattr(g, "business_type", "shop")
+            if btype not in allowed_types:
+                raise ApiError(
+                    f"This action is only available for {', '.join(allowed_types)} accounts.",
+                    403,
+                    "WRONG_ACCOUNT_TYPE",
+                )
+            return fn(*args, **kwargs)
+
+        return wrapper
+
+    return decorator
 
 
 def require_roles(*allowed_roles):

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Archive,
   ArrowUpDown,
+  Download,
   Edit2,
   Eye,
   Package,
@@ -9,9 +11,11 @@ import {
   RotateCcw,
   ScanBarcode,
   Search,
+  ShoppingBag,
   Trash2,
+  Upload,
 } from 'lucide-react';
-import { apiRequest } from '../services/api';
+import { apiRequest, downloadFile } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useSync } from '../context/SyncContext';
 import { useToast } from '../context/ToastContext';
@@ -25,6 +29,7 @@ import { TableSkeleton } from '../components/common/Skeleton';
 import { EmptyState } from '../components/common/EmptyState';
 import { StatusBadge, StockStatusBadge } from '../components/common/StatusBadge';
 import { BarcodeView } from '../components/common/BarcodeView';
+import { PageGuide } from '../components/common/PageGuide';
 
 const INITIAL_FORM = {
   name: '',
@@ -72,6 +77,10 @@ export function ProductsPage() {
   const [detailProduct, setDetailProduct] = useState(null);
   const [detailTransactions, setDetailTransactions] = useState([]);
   const [detailLoading, setDetailLoading] = useState(false);
+
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkText, setBulkText] = useState('Parle Monaco 200g, SNK-MN-200, Snacks & Biscuits, 16, 20, 40, 10');
+  const [importing, setImporting] = useState(false);
 
   const loadLookups = useCallback(async () => {
     try {
@@ -251,7 +260,7 @@ export function ProductsPage() {
   const handlePermanentDelete = async (product) => {
     const ok = await confirm({
       title: 'Permanently Delete Product',
-      message: `Permanently delete "${product.name}" (${product.sku})? This is only permitted if it has zero inventory transaction history.`,
+      message: `Permanently delete "${product.name}" (${product.sku})? This removes it permanently from your product catalog.`,
       confirmLabel: 'Delete Forever',
       tone: 'danger',
     });
@@ -262,7 +271,64 @@ export function ProductsPage() {
       toast.success('Product permanently deleted.');
       notifyMutation();
     } catch (err) {
+      if (err.code === 'PRODUCT_HAS_HISTORY' && isAdmin) {
+        const forceOk = await confirm({
+          title: 'Product Has Transaction History',
+          message: `"${product.name}" has past sales, purchase order, or stock movement records. Permanently delete this product anyway? (Historical bills and audit logs stay intact.)`,
+          confirmLabel: 'Force Delete Forever',
+          tone: 'danger',
+        });
+        if (!forceOk) return;
+        try {
+          await apiRequest(`/api/products/${product.id}?permanent=true&force=true`, {
+            method: 'DELETE',
+          });
+          toast.success('Product permanently deleted.');
+          notifyMutation();
+        } catch (forceErr) {
+          toast.error(forceErr.message);
+        }
+        return;
+      }
       toast.error(err.message);
+    }
+  };
+
+  const handleBulkImport = async (e) => {
+    e.preventDefault();
+    const lines = bulkText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    if (lines.length === 0) return;
+
+    const rows = lines.map((line) => {
+      const [name = '', sku = '', category_name = 'General', purchase_price = '0', selling_price = '0', quantity = '0', min_stock_level = '10'] =
+        line.split(',').map((c) => c.trim());
+      return {
+        name,
+        sku,
+        category_name,
+        purchase_price: Number(purchase_price),
+        selling_price: Number(selling_price),
+        quantity: Number(quantity),
+        min_stock_level: Number(min_stock_level),
+      };
+    });
+
+    try {
+      setImporting(true);
+      const res = await apiRequest('/api/products/bulk-import', {
+        method: 'POST',
+        body: { products: rows },
+      });
+      toast.success(`${res.message} (${res.skipped?.length || 0} skipped)`);
+      setBulkOpen(false);
+      notifyMutation();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setImporting(false);
     }
   };
 
@@ -270,18 +336,43 @@ export function ProductsPage() {
     <div>
       <div className="page-header">
         <div>
-          <h1 className="page-title">Product Catalog</h1>
+          <h1 className="page-title">My Products</h1>
           <p className="page-subtitle">
-            Manage SKUs, barcodes, pricing, suppliers, and minimum stock thresholds.
+            Manage shop items, SKUs (unique item codes), barcodes, purchase costs, and retail prices.
           </p>
         </div>
-        {canManage && (
-          <button type="button" className="btn btn-primary" onClick={openCreateModal}>
-            <Plus size={17} />
-            Add Product
+        <div className="header-actions">
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => downloadFile('/api/reports/export/csv?type=inventory', 'stockmaster_inventory.csv')}
+          >
+            <Download size={16} /> Export CSV
           </button>
-        )}
+          {canManage && (
+            <>
+              <button type="button" className="btn btn-secondary" onClick={() => setBulkOpen(true)}>
+                <Upload size={16} /> Bulk Import
+              </button>
+              <Link to="/marketplace" className="btn btn-secondary">
+                <ShoppingBag size={16} /> Quick Reorder
+              </Link>
+              <button type="button" className="btn btn-primary" onClick={openCreateModal}>
+                <Plus size={17} /> Add Product
+              </button>
+            </>
+          )}
+        </div>
       </div>
+
+      <PageGuide
+        purpose="View and manage all products sold in your physical shop."
+        who="Shop Owners & Managers can add/edit/import; Employees can search and check prices/barcodes."
+        actionHint="Click Add Product, Bulk Import (CSV rows), or Quick Reorder to buy more from suppliers."
+        resultHint="All active products appear immediately on your Billing Counter (POS) for fast customer sales."
+        nextStepLabel="Sell Products (POS)"
+        nextStepTo="/pos"
+      />
 
       <div className="card">
         <div className="toolbar">
@@ -763,6 +854,36 @@ export function ProductsPage() {
             </div>
           </div>
         )}
+      </Modal>
+
+      <Modal
+        isOpen={bulkOpen}
+        onClose={() => setBulkOpen(false)}
+        title="Bulk Import Products (CSV Lines)"
+        footer={
+          <>
+            <button type="button" className="btn btn-secondary" onClick={() => setBulkOpen(false)}>
+              Cancel
+            </button>
+            <button type="submit" form="bulk-form" className="btn btn-primary" disabled={importing}>
+              {importing ? 'Importing...' : 'Import Products'}
+            </button>
+          </>
+        }
+      >
+        <form id="bulk-form" onSubmit={handleBulkImport} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <p className="form-help">
+            Enter one product per line as:{' '}
+            <code>Name, SKU, Category, PurchasePrice, SellingPrice, Quantity, MinLevel</code>
+          </p>
+          <textarea
+            rows={6}
+            className="form-control mono"
+            value={bulkText}
+            onChange={(e) => setBulkText(e.target.value)}
+            required
+          />
+        </form>
       </Modal>
 
       <ConfirmDialog state={confirmState} onClose={handleClose} />

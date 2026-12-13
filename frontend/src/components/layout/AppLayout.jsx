@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Menu, Moon, RefreshCw, RotateCcw, Sun } from 'lucide-react';
+import { Languages, Menu, Moon, RefreshCw, RotateCcw, Sun } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { useSync } from '../../context/SyncContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useToast } from '../../context/ToastContext';
@@ -10,7 +11,8 @@ import { Sidebar } from './Sidebar';
 
 export function AppLayout({ children }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const { business, user, resetDemo, hasRole } = useAuth();
+  const { business, user, isSupplier, resetDemo, hasRole } = useAuth();
+  const { lang, toggleLang } = useLanguage();
   const { theme, toggleTheme } = useTheme();
   const { isSyncing, lastSyncedAt, checkSync, notifyMutation } = useSync();
   const { toast } = useToast();
@@ -21,7 +23,7 @@ export function AppLayout({ children }) {
       setResetting(true);
       await resetDemo();
       notifyMutation();
-      toast.success('Demo workspace restored to clean initial sample data.');
+      toast.success('Demo workspaces restored to clean initial sample data.');
     } catch (err) {
       toast.error(err.message);
     } finally {
@@ -58,6 +60,16 @@ export function AppLayout({ children }) {
           </div>
 
           <div className="topbar-right">
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={toggleLang}
+              title="Switch navigation language (English / Hindi)"
+            >
+              <Languages size={14} />
+              {lang === 'en' ? 'हिंदी' : 'English'}
+            </button>
+
             {business?.is_demo && hasRole('Admin') && (
               <button
                 type="button"
@@ -75,8 +87,8 @@ export function AppLayout({ children }) {
               type="button"
               className="btn btn-secondary btn-icon"
               onClick={() => checkSync(true)}
-              title="Refresh inventory state now"
-              aria-label="Refresh inventory state"
+              title="Refresh data now"
+              aria-label="Refresh data"
             >
               <RefreshCw size={16} className={isSyncing ? 'spin' : ''} />
             </button>
@@ -99,9 +111,9 @@ export function AppLayout({ children }) {
           {business?.is_demo && (
             <div className="alert-banner info no-print">
               <span>
-                <strong>Isolated Demo Workspace:</strong> You are exploring{' '}
-                <em>{business.name}</em> as <strong>{user?.role}</strong>. All changes stay
-                isolated from real user businesses.
+                <strong>Isolated Demo {isSupplier ? 'Supplier' : 'Shop'} Account:</strong>{' '}
+                Exploring <em>{business.name}</em> as <strong>{user?.account_label || user?.role}</strong>.
+                Demo payments use simulated non-payable QR codes and never touch real user accounts.
               </span>
             </div>
           )}

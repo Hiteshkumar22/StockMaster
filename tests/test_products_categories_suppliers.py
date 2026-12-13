@@ -118,3 +118,84 @@ def test_product_supplier_crud_search_filter_and_barcode(client, auth_headers):
     sup_detail = client.get(f"/api/suppliers/{sup_id}", headers=hdr)
     assert sup_detail.status_code == 200
     assert len(sup_detail.get_json()["products"]) == 2
+
+
+def test_admin_permanent_delete_product_and_force_delete_category(client, auth_headers):
+    hdr = auth_headers["headers"]
+
+    # Create category and a product with initial opening stock (> 0)
+    cat = client.post("/api/categories", headers=hdr, json={"name": "Snacks"}).get_json()["category"]
+    cat_id = cat["id"]
+
+    p_opening = client.post(
+        "/api/products",
+        headers=hdr,
+        json={
+            "name": "Salted Chips",
+            "sku": "SNK-101",
+            "category_id": cat_id,
+            "purchase_price": 10,
+            "selling_price": 20,
+            "quantity": 25,
+            "min_stock_level": 5,
+        },
+    )
+    assert p_opening.status_code == 201
+    p_opening_id = p_opening.get_json()["product"]["id"]
+
+    # Newly added product with only opening stock must permanently delete directly
+    perm_del = client.delete(f"/api/products/{p_opening_id}?permanent=true", headers=hdr)
+    assert perm_del.status_code == 200
+
+    # Product with real stock movement requires ?force=true
+    p_hist = client.post(
+        "/api/products",
+        headers=hdr,
+        json={
+            "name": "Masala Peanuts",
+            "sku": "SNK-102",
+            "category_id": cat_id,
+            "purchase_price": 15,
+            "selling_price": 25,
+            "quantity": 10,
+            "min_stock_level": 2,
+        },
+    ).get_json()["product"]
+    p_hist_id = p_hist["id"]
+
+    adj = client.post(
+        "/api/inventory/stock-in",
+        headers=hdr,
+        json={"product_id": p_hist_id, "quantity": 5, "reason": "Restock"},
+    )
+    assert adj.status_code == 201
+
+    blocked = client.delete(f"/api/products/{p_hist_id}?permanent=true", headers=hdr)
+    assert blocked.status_code == 409
+    assert blocked.get_json()["code"] == "PRODUCT_HAS_HISTORY"
+
+    # Admin force delete succeeds for products with movement history
+    forced_prod = client.delete(f"/api/products/{p_hist_id}?permanent=true&force=true", headers=hdr)
+    assert forced_prod.status_code == 200
+
+    # Category with a linked product can be force-deleted by Admin (moves product to Uncategorized)
+    p_remain = client.post(
+        "/api/products",
+        headers=hdr,
+        json={
+            "name": "Biscuit Pack",
+            "sku": "SNK-103",
+            "category_id": cat_id,
+            "purchase_price": 8,
+            "selling_price": 10,
+            "quantity": 12,
+            "min_stock_level": 3,
+        },
+    ).get_json()["product"]
+
+    cat_forced = client.delete(f"/api/categories/{cat_id}?force=true", headers=hdr)
+    assert cat_forced.status_code == 200
+
+    updated_prod = client.get(f"/api/products/{p_remain['id']}", headers=hdr).get_json()["product"]
+    assert updated_prod["category_id"] is None
+    assert updated_prod["category_name"] == "Uncategorized"

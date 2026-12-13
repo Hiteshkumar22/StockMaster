@@ -126,3 +126,58 @@ def test_demo_workspace_isolation(client, auth_headers):
 
     assert len(demo_products) > 0
     assert len(user_products) == 0
+
+
+def test_profile_email_change_verification_and_demo_protection(client, auth_headers):
+    hdr = auth_headers["headers"]
+
+    # Updating name/phone without changing email works without password
+    same_email_res = client.put(
+        "/api/auth/profile",
+        headers=hdr,
+        json={"name": "Parveen Kumar", "email": "admin@teststore.com", "phone": "+91 9878671487"},
+    )
+    assert same_email_res.status_code == 200
+    assert same_email_res.get_json()["user"]["name"] == "Parveen Kumar"
+
+    # Changing email without valid current password must be rejected
+    no_pw_res = client.put(
+        "/api/auth/profile",
+        headers=hdr,
+        json={"name": "Parveen Kumar", "email": "newadmin@teststore.com", "phone": "+91 9878671487"},
+    )
+    assert no_pw_res.status_code == 401
+    assert no_pw_res.get_json()["code"] == "INVALID_PASSWORD"
+
+    # Changing email with valid current password succeeds and allows login with new email
+    ok_res = client.put(
+        "/api/auth/profile",
+        headers=hdr,
+        json={
+            "name": "Parveen Kumar",
+            "email": "newadmin@teststore.com",
+            "phone": "+91 9878671487",
+            "current_password": "Password123",
+        },
+    )
+    assert ok_res.status_code == 200
+    ok_data = ok_res.get_json()
+    assert ok_data["user"]["email"] == "newadmin@teststore.com"
+    assert ok_data.get("token")
+
+    new_login = client.post(
+        "/api/auth/login",
+        json={"email": "newadmin@teststore.com", "password": "Password123"},
+    )
+    assert new_login.status_code == 200
+
+    # Shared demo account cannot change email
+    demo = client.post("/api/auth/demo-login", json={"mode": "shopkeeper"}).get_json()
+    demo_hdr = {"Authorization": f"Bearer {demo['token']}"}
+    demo_res = client.put(
+        "/api/auth/profile",
+        headers=demo_hdr,
+        json={"name": "Demo Changed", "email": "hacked@demo.com", "current_password": "DemoPassword123!"},
+    )
+    assert demo_res.status_code == 403
+    assert demo_res.get_json()["code"] == "DEMO_PROTECTED"

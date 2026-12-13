@@ -23,6 +23,7 @@ import { Pagination } from '../components/common/Pagination';
 import { TableSkeleton } from '../components/common/Skeleton';
 import { EmptyState } from '../components/common/EmptyState';
 import { StatusBadge } from '../components/common/StatusBadge';
+import { PageGuide } from '../components/common/PageGuide';
 
 export function InventoryPage() {
   const { currencySymbol, hasRole } = useAuth();
@@ -131,9 +132,9 @@ export function InventoryPage() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <div className="page-header" style={{ marginBottom: 0 }}>
         <div>
-          <h1 className="page-title">Inventory &amp; Stock Movements</h1>
+          <h1 className="page-title">My Stock &amp; Movement History</h1>
           <p className="page-subtitle">
-            Atomic stock-in, stock-out, and reconciliation adjustments with zero negative stock.
+            Use POS Billing for daily customer sales and My Orders for supplier deliveries. Use manual Stock-In/Out or Damaged/Expired adjustments here for exceptional corrections.
           </p>
         </div>
         <div className="header-actions">
@@ -165,6 +166,15 @@ export function InventoryPage() {
           )}
         </div>
       </div>
+
+      <PageGuide
+        purpose="Shows your complete stock movement ledger—every supplier delivery, POS sale, manual adjustment, and damaged/expired write-off."
+        who="All shop roles can view; Owners/Managers can perform reconciliation or damaged/expired stock adjustments."
+        actionHint="Use Adjust Stock to record Damaged or Expired products or reconcile physical shelf counts."
+        resultHint="Stock never drops below zero and every change records the responsible employee."
+        nextStepLabel="Billing Counter (POS)"
+        nextStepTo="/pos"
+      />
 
       {/* Valuation Summary Cards */}
       <div className="grid-4">
@@ -243,6 +253,8 @@ export function InventoryPage() {
             <option value="">All Movement Types</option>
             <option value="stock_in">Stock In</option>
             <option value="stock_out">Stock Out</option>
+            <option value="damaged">Damaged Write-Off</option>
+            <option value="expired">Expired Write-Off</option>
             <option value="adjustment_add">Adjustment (+)</option>
             <option value="adjustment_sub">Adjustment (-)</option>
             <option value="adjustment_set">Adjustment (Set)</option>
@@ -384,7 +396,9 @@ export function InventoryPage() {
               >
                 <option value="adjustment_set">Set exact physical count</option>
                 <option value="adjustment_add">Add surplus units (+)</option>
-                <option value="adjustment_sub">Deduct damaged / lost units (-)</option>
+                <option value="adjustment_sub">Deduct missing units (-)</option>
+                <option value="damaged">Write off Damaged units (-)</option>
+                <option value="expired">Write off Expired units (-)</option>
               </select>
             </div>
           )}

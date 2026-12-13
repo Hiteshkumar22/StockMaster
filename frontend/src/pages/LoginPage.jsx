@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { Box, Eye, EyeOff, LogIn, ShieldCheck } from 'lucide-react';
+import { Box, Eye, EyeOff, LogIn, ShieldCheck, Store, Truck, Users } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { validateEmail } from '../utils/validators';
 
 export function LoginPage() {
-  const { login, demoLogin, isAuthenticated } = useAuth();
+  const { login, demoLogin, isAuthenticated, isSupplier } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
@@ -18,13 +18,14 @@ export function LoginPage() {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const destination = location.state?.from?.pathname || '/dashboard';
+  const defaultRoute = isSupplier ? '/supplier' : '/dashboard';
+  const destination = location.state?.from?.pathname || defaultRoute;
 
   useEffect(() => {
     if (isAuthenticated) {
-      navigate(destination, { replace: true });
+      navigate(isSupplier ? '/supplier' : destination, { replace: true });
     }
-  }, [isAuthenticated, navigate, destination]);
+  }, [isAuthenticated, isSupplier, navigate, destination]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -41,9 +42,11 @@ export function LoginPage() {
     try {
       setError('');
       setSubmitting(true);
-      await login(email.trim(), password);
+      const data = await login(email.trim(), password);
       toast.success('Welcome back to StockMaster.');
-      navigate(destination, { replace: true });
+      const nextRoute =
+        data?.business?.business_type === 'supplier' ? '/supplier' : '/dashboard';
+      navigate(nextRoute, { replace: true });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -55,13 +58,17 @@ export function LoginPage() {
     try {
       setError('');
       setSubmitting(true);
-      await demoLogin(mode);
-      toast.success(
-        mode === 'viewer'
-          ? 'Signed into isolated Demo Store as Staff Viewer.'
-          : 'Signed into isolated Demo Store as Admin.'
-      );
-      navigate('/dashboard', { replace: true });
+      const data = await demoLogin(mode);
+      const label =
+        mode === 'supplier'
+          ? 'Rajat Beverages Distributor (Demo Supplier)'
+          : mode === 'employee'
+          ? 'Rajat Karyana Store (Demo Employee)'
+          : 'Rajat Karyana Store (Demo Shopkeeper)';
+      toast.success(`Signed into ${label}.`);
+      const nextRoute =
+        data?.business?.business_type === 'supplier' ? '/supplier' : '/dashboard';
+      navigate(nextRoute, { replace: true });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -81,11 +88,11 @@ export function LoginPage() {
 
         <div>
           <h1 style={{ color: '#ffffff', fontSize: '2rem', marginBottom: 14 }}>
-            Real-time inventory control, zero guesswork.
+            Smart Retail Management &amp; POS System
           </h1>
-          <p style={{ color: '#cbd5e1', maxWidth: 420 }}>
-            Monitor stock valuations, automate reorder alerts, receive purchase orders
-            idempotently, and export audit-ready reports.
+          <p style={{ color: '#cbd5e1', maxWidth: 430 }}>
+            Log in as a Shopkeeper, Supplier/Distributor, or Shop Employee. Walk-in customers at
+            physical stores never need an account.
           </p>
         </div>
 
@@ -97,23 +104,32 @@ export function LoginPage() {
             border: '1px solid rgba(255,255,255,0.1)',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, fontWeight: 600 }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              marginBottom: 6,
+              fontWeight: 600,
+            }}
+          >
             <ShieldCheck size={17} color="#60a5fa" />
-            Safe Recruiter Demo Sandbox
+            Interactive Recruiter Demo Accounts
           </div>
           <p style={{ fontSize: '0.84rem', color: '#94a3b8' }}>
-            Demo sign-in uses an isolated demo business workspace so evaluators can test every
-            module freely without impacting live user accounts.
+            Test the live Coca-Cola 750ml cycle across <strong>Demo Shopkeeper</strong> (Rajat
+            Karyana Store), <strong>Demo Supplier</strong> (Rajat Beverages Distributor), and{' '}
+            <strong>Demo Employee</strong> using isolated sample data and simulated QR codes.
           </p>
         </div>
       </div>
 
       <div className="auth-main">
-        <div className="card auth-card">
-          <div style={{ marginBottom: 22 }}>
+        <div className="card auth-card" style={{ maxWidth: 480 }}>
+          <div style={{ marginBottom: 20 }}>
             <h2 style={{ fontSize: '1.5rem' }}>Sign in to StockMaster</h2>
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginTop: 4 }}>
-              Enter your credentials or launch the isolated demo workspace.
+              Enter your account credentials or test one of our three isolated demo roles.
             </p>
           </div>
 
@@ -121,7 +137,7 @@ export function LoginPage() {
             <div className={`alert-banner ${error ? 'danger' : 'info'}`}>
               <span>
                 {error ||
-                  'Recruiter mode: click either Demo button below to inspect StockMaster immediately.'}
+                  'Choose Demo Shopkeeper, Demo Supplier, or Demo Employee below to explore the full retail cycle.'}
               </span>
             </div>
           )}
@@ -135,7 +151,7 @@ export function LoginPage() {
                 id="login-email"
                 type="email"
                 className="form-control"
-                placeholder="you@company.com"
+                placeholder="you@business.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 autoComplete="email"
@@ -184,49 +200,63 @@ export function LoginPage() {
 
           <div
             style={{
-              margin: '20px 0 14px',
+              margin: '20px 0 12px',
               display: 'flex',
               alignItems: 'center',
               gap: 10,
               color: 'var(--text-muted)',
-              fontSize: '0.78rem',
+              fontSize: '0.76rem',
             }}
           >
             <div style={{ flex: 1, height: 1, background: 'var(--border-color)' }} />
-            OR TRY DEMO ACCOUNT
+            TRY ISOLATED DEMO ACCOUNTS
             <div style={{ flex: 1, height: 1, background: 'var(--border-color)' }} />
           </div>
 
-          <div className="grid-2" style={{ gap: 10 }}>
+          <div className="role-grid">
             <button
               type="button"
-              className="btn btn-secondary"
+              className="btn btn-secondary btn-sm"
               disabled={submitting}
-              onClick={() => handleDemo('admin')}
+              onClick={() => handleDemo('shopkeeper')}
+              style={{ flexDirection: 'column', padding: '10px 8px', height: 'auto' }}
             >
-              Demo Admin
+              <Store size={16} color="var(--primary)" />
+              <span>Demo Shopkeeper</span>
             </button>
             <button
               type="button"
-              className="btn btn-secondary"
+              className="btn btn-secondary btn-sm"
               disabled={submitting}
-              onClick={() => handleDemo('viewer')}
+              onClick={() => handleDemo('supplier')}
+              style={{ flexDirection: 'column', padding: '10px 8px', height: 'auto' }}
             >
-              Demo Staff
+              <Truck size={16} color="var(--success)" />
+              <span>Demo Supplier</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              disabled={submitting}
+              onClick={() => handleDemo('employee')}
+              style={{ flexDirection: 'column', padding: '10px 8px', height: 'auto' }}
+            >
+              <Users size={16} color="var(--warning)" />
+              <span>Demo Employee</span>
             </button>
           </div>
 
           <p
             style={{
-              marginTop: 22,
+              marginTop: 20,
               textAlign: 'center',
               fontSize: '0.88rem',
               color: 'var(--text-secondary)',
             }}
           >
-            New business?{' '}
+            New shop, supplier, or invited staff?{' '}
             <Link to="/register" style={{ color: 'var(--primary-text)', fontWeight: 600 }}>
-              Create workspace
+              Create account
             </Link>
           </p>
         </div>

@@ -1,24 +1,30 @@
-# StockMaster – Real-Time Inventory Management System
+# StockMaster – Smart Retail Management & POS System
 
-**StockMaster – Real-Time Inventory Management System | HTML, CSS, JavaScript, React.js, Python Flask, MongoDB, REST APIs**
+**StockMaster – Smart Retail Management & POS System | HTML, CSS, JavaScript, React.js, Python Flask, MongoDB, REST APIs**
 
-A full-stack, multi-tenant cloud inventory management platform built for retail stores, supermarkets, wholesalers, and warehouses. StockMaster tracks product catalogs, atomic stock movements, supplier purchase orders, barcodes, smart restock alerts, audit trails, and downloadable CSV/PDF reports backed by **MongoDB Atlas**.
+A full-stack, multi-tenant retail management, B2B wholesale marketplace, and POS billing platform connecting **Suppliers / Distributors**, **Shopkeepers**, and **Shop Employees**—backed by **Python Flask** and **MongoDB Atlas**.
+
+---
+
+## Core Retail Workflow
+
+1. **Supplier Lists Wholesale Stock:** Distributors publish products, wholesale prices, available stock, and MOQ.
+2. **Shopkeeper Buys via B2B Marketplace:** Shopkeepers filter suppliers, add items to cart (auto-split by supplier), and place live orders.
+3. **Supplier Fulfills & Dispatches:** Suppliers accept/reject, pack, dispatch, and manually verify direct UPI/bank payments.
+4. **Shopkeeper Receives Delivery:** Confirming delivery increases shop stock atomically and updates Weighted Average Cost.
+5. **Fast POS Billing & Direct Customer Payment:** Cash, dynamic shop UPI QR (`qrcode`), or external card terminal—plus 58mm/80mm/A4 printable bills.
+6. **Real-Time Stock, COGS & Profit Analytics:** Automatic stock deduction, Gross Profit, Expenses, Estimated Net Profit, and Low-Stock Alerts.
 
 ---
 
 ## Key Features
 
-- **Professional Landing Page & Dark/Light Mode:** Clean commercial UI built with custom CSS variables, Flexbox, CSS Grid, responsive sidebar navigation, skeleton loaders, toast notifications, and confirmation dialogs.
-- **Authentication & Backend-Enforced RBAC:** `bcrypt` password hashing, signed `HS256` JWT sessions, protected React routes, and `Admin` / `Manager` / `Employee` permissions enforced on Flask endpoints.
-- **Isolated Demo Sandbox:** One-click Demo Admin and Demo Staff sign-in scoped to an isolated `StockMaster Demo Store` workspace with one-click reset.
-- **Live Dashboard & Interactive SVG Charts:** Real-time KPIs, 7-day Stock-In vs Stock-Out bar chart, Stock Health donut chart, low-stock watchlist, and audit feed computed directly from MongoDB.
-- **Product, Category & Supplier Management:** Full CRUD, archival/restore, search, multi-filter, sorting, pagination, safe category deletion checks, and supplier product/PO history.
-- **Atomic Inventory Engine:** Stock-in, stock-out, and reconciliation adjustments with atomic conditional MongoDB updates (`quantity >= requested`), multi-document ACID transactions (on Atlas replica set), and `idempotency_key` duplicate prevention.
-- **Purchase Order Lifecycle:** Multi-product PO creation, pending/received/cancelled tracking, and atomic compare-and-swap receipt that prevents double-crediting stock.
-- **Smart Inventory Alerts:** Auto-generated `out_of_stock`, `low_stock`, `restock_required`, and `pending_po` notifications surfaced in the topbar drawer and Alerts Center.
-- **Barcode Center:** Code128 SVG label generation (`JsBarcode`), printable labels, USB keyboard-wedge scanner & manual lookup, plus quick stock-in/out actions.
-- **9 Report Modes + CSV / PDF / Print Export:** Inventory, Product, Stock-In, Stock-Out, Supplier, Low-Stock, Valuation, Date-Wise, and Category-Wise reports with date-range filters.
-- **Serverless-Compatible Real-Time Sync:** Immediate UI refresh after mutations plus visibility-aware 8-second polling (`GET /api/dashboard/sync-state`).
+- **Three Clear Account Portals:** Dedicated **Shopkeeper**, **Supplier**, and invite-only **Shop Employee** experiences (walk-in customers never need accounts).
+- **Direct Merchant Payments:** UPI QR codes pay directly to the respective Shopkeeper or Supplier UPI ID—never to a central platform account.
+- **5-Step Setup Wizard, Bilingual EN/HI & Help Center:** Non-technical terminology, page-level step guides, and interactive tutorials.
+- **Isolated Demo Sandbox:** One-click Demo Shopkeeper (`Rajat Karyana Store`), Demo Supplier (`Rajat Beverages Distributor`), and Demo Employee with simulated non-payable QR codes.
+- **POS Billing & Thermal/A4 Receipts:** USB barcode scanner support, Cash change calculator, dynamic UPI QR, safe bill reprinting, and CSV/PDF export.
+- **Atomic Concurrency & Security:** `bcrypt`, `HS256` JWT, backend RBAC, NoSQL injection defense, `$gte` negative-stock guards, and idempotency keys.
 
 ---
 
@@ -26,7 +32,7 @@ A full-stack, multi-tenant cloud inventory management platform built for retail 
 
 | Layer | Technologies |
 | :--- | :--- |
-| **Frontend** | HTML5, Custom CSS3, JavaScript (ES6+), React 18, React Router DOM, Vite, Lucide React, JsBarcode, jsPDF |
+| **Frontend** | HTML5, Custom CSS3, JavaScript (ES6+), React 18, React Router DOM, Vite, Lucide React, JsBarcode, jsPDF, qrcode |
 | **Backend** | Python 3.10+, Flask 3, Flask-Cors, PyJWT, bcrypt, python-dotenv |
 | **Database** | MongoDB Atlas (PyMongo 4.8 + dnspython) |
 | **Testing** | Pytest, Mongomock, Selenium / Browser Verification |
@@ -106,12 +112,13 @@ pytest -v
 
 ## Documentation Index
 
+- [User Manuals (Shopkeeper, Supplier & Employee)](docs/USER_MANUALS.md)
 - [Database Schema](docs/DATABASE_SCHEMA.md)
 - [REST API Documentation](docs/API_DOCUMENTATION.md)
 - [Architecture & 13 Diagrams](docs/ARCHITECTURE_AND_DIAGRAMS.md)
 - [Deployment & Troubleshooting Guide](docs/DEPLOYMENT_GUIDE.md)
 - [Interview & Resume Guide](docs/INTERVIEW_AND_RESUME_GUIDE.md)
-- [Complete Learning & Interview Preparation Guide (PDF)](docs/StockMaster%20%E2%80%93%20Complete%20Project%20Learning%20and%20Interview%20Preparation%20Guide.pdf)
+- [Complete Learning & Frontend Interview Guide (PDF)](docs/StockMaster%20%E2%80%93%20Complete%20Project%20Learning%20and%20Frontend%20Interview%20Preparation%20Guide.pdf)
 
 ---
 
@@ -120,9 +127,11 @@ pytest -v
 | View | Preview |
 | :--- | :--- |
 | Landing Page | ![Landing Page](docs/screenshots/landing.png) |
-| Live Dashboard | ![Dashboard](docs/screenshots/dashboard.png) |
-| Product Catalog | ![Products](docs/screenshots/products.png) |
-| Mobile Responsive | ![Mobile Dashboard](docs/screenshots/mobile_dashboard.png) |
+| Shopkeeper Dashboard | ![Dashboard](docs/screenshots/dashboard.png) |
+| B2B Marketplace | ![Marketplace](docs/screenshots/marketplace.png) |
+| POS Billing Counter | ![POS](docs/screenshots/pos.png) |
+| Printable Customer Bill | ![Receipt](docs/screenshots/receipt.png) |
+| Supplier Portal | ![Supplier](docs/screenshots/supplier_dashboard.png) |
 
 ---
 

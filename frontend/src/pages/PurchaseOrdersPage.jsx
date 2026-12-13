@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Ban,
   CheckCircle2,
   ClipboardList,
   Eye,
   Plus,
+  QrCode,
   Search,
+  ShoppingBag,
   Trash2,
 } from 'lucide-react';
 import { apiRequest } from '../services/api';
@@ -20,6 +23,35 @@ import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { TableSkeleton } from '../components/common/Skeleton';
 import { EmptyState } from '../components/common/EmptyState';
 import { StatusBadge } from '../components/common/StatusBadge';
+import { UpiQrCard } from '../components/common/UpiQrCard';
+import { PageGuide } from '../components/common/PageGuide';
+
+const B2B_STEPS = ['pending', 'accepted', 'packed', 'dispatched', 'delivered', 'received'];
+
+function OrderTimeline({ po }) {
+  if (!po) return null;
+  if (po.status === 'rejected' || po.status === 'cancelled') {
+    return (
+      <div className="order-timeline">
+        <span className="timeline-step rejected">Order {po.status.toUpperCase()}</span>
+      </div>
+    );
+  }
+  const activeIdx = B2B_STEPS.indexOf(po.status);
+  return (
+    <div className="order-timeline">
+      {B2B_STEPS.map((step, idx) => {
+        const cls = idx < activeIdx ? 'done' : idx === activeIdx ? 'current' : '';
+        return (
+          <span key={step} className={`timeline-step ${cls}`}>
+            {idx < activeIdx ? '✓ ' : ''}
+            {step.charAt(0).toUpperCase() + step.slice(1)}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
 
 export function PurchaseOrdersPage() {
   const { currencySymbol, hasRole } = useAuth();
@@ -44,6 +76,11 @@ export function PurchaseOrdersPage() {
   const [saving, setSaving] = useState(false);
 
   const [detailPo, setDetailPo] = useState(null);
+  const [payPo, setPayPo] = useState(null);
+  const [qrData, setQrData] = useState(null);
+  const [payMethod, setPayMethod] = useState('upi');
+  const [payRef, setPayRef] = useState('');
+  const [paying, setPaying] = useState(false);
 
   const loadOrders = useCallback(async () => {
     try {
@@ -110,16 +147,12 @@ export function PurchaseOrdersPage() {
     ]);
   };
 
-  const removeLine = (idx) => {
-    setLines((prev) => prev.filter((_, i) => i !== idx));
-  };
-
   const computedTotal = lines.reduce(
     (sum, l) => sum + Number(l.quantity || 0) * Number(l.unit_cost || 0),
     0
   );
 
-  const handleCreatePo = async (e) => {
+  const handleCreateManualPo = async (e) => {
     e.preventDefault();
     try {
       setSaving(true);
@@ -135,7 +168,7 @@ export function PurchaseOrdersPage() {
           })),
         },
       });
-      toast.success('Purchase order created.');
+      toast.success('Manual purchase record created.');
       setCreateOpen(false);
       notifyMutation();
     } catch (err) {
@@ -147,9 +180,9 @@ export function PurchaseOrdersPage() {
 
   const handleReceive = async (po) => {
     const ok = await confirm({
-      title: `Receive ${po.po_number}`,
-      message: `Confirm delivery for ${po.po_number} (${po.items.length} line items)? Stock quantities will be credited atomically and this PO will be marked Received.`,
-      confirmLabel: 'Receive Stock',
+      title: `Confirm Delivery — ${po.po_number}`,
+      message: `Have all ${po.items.length} product(s) from ${po.supplier_name} physically arrived at your shop? Confirming will automatically add the quantities to My Stock and update Weighted Average Cost.`,
+      confirmLabel: 'Confirm Received',
       tone: 'primary',
     });
     if (!ok) return;
@@ -166,7 +199,7 @@ export function PurchaseOrdersPage() {
   const handleCancel = async (po) => {
     const ok = await confirm({
       title: `Cancel ${po.po_number}`,
-      message: `Cancel pending purchase order ${po.po_number}? Inventory will not be changed.`,
+      message: `Cancel order ${po.po_number}? Any reserved stock at the supplier will be released.`,
       confirmLabel: 'Cancel Order',
       tone: 'danger',
     });
@@ -181,22 +214,68 @@ export function PurchaseOrdersPage() {
     }
   };
 
+  const openPayModal = async (po) => {
+    setPayPo(po);
+    setPayMethod(po.payment_method || 'upi');
+    setPayRef('');
+    setQrData(null);
+    if (po.order_mode === 'b2b') {
+      try {
+        const res = await apiRequest(`/api/purchase-orders/${po.id}/upi-qr`);
+        setQrData(res);
+      } catch {
+        // Supplier might not have UPI configured; COD/Bank Transfer still works
+      }
+    }
+  };
+
+  const handleSubmitPayment = async (e) => {
+    e.preventDefault();
+    try {
+      setPaying(true);
+      const res = await apiRequest(`/api/purchase-orders/${payPo.id}/submit-payment`, {
+        method: 'POST',
+        body: { payment_method: payMethod, payment_reference: payRef.trim() },
+      });
+      toast.success(res.message);
+      setPayPo(null);
+      notifyMutation();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setPaying(false);
+    }
+  };
+
   return (
     <div>
       <div className="page-header">
         <div>
-          <h1 className="page-title">Purchase Orders</h1>
+          <h1 className="page-title">My Orders &amp; Deliveries</h1>
           <p className="page-subtitle">
-            Create multi-product supplier orders, track pending deliveries, and receive stock atomically.
+            Track live supplier orders, pay suppliers directly, and confirm deliveries to increase shop stock.
           </p>
         </div>
         {canManage && (
-          <button type="button" className="btn btn-primary" onClick={openCreateModal}>
-            <Plus size={17} />
-            Create Purchase Order
-          </button>
+          <div className="header-actions">
+            <button type="button" className="btn btn-secondary" onClick={openCreateModal}>
+              <Plus size={16} /> Record Manual Order (External Supplier)
+            </button>
+            <Link to="/marketplace" className="btn btn-primary">
+              <ShoppingBag size={16} /> Buy from Marketplace
+            </Link>
+          </div>
         )}
       </div>
+
+      <PageGuide
+        purpose="Shows all orders you placed with suppliers—from Pending & Dispatched up to Confirmed Delivery."
+        who="Shop Owners and Managers can place, pay, cancel, and receive orders; Employees can view order status."
+        actionHint="Once the supplier marks an order Dispatched or Delivered, click Confirm Delivery after goods arrive at your shop."
+        resultHint="Shop inventory increases automatically, Weighted Average Cost updates, and duplicate receipts are blocked."
+        nextStepLabel="Check My Stock"
+        nextStepTo="/inventory"
+      />
 
       <div className="card">
         <div className="toolbar">
@@ -205,7 +284,7 @@ export function PurchaseOrdersPage() {
             <input
               type="search"
               className="form-control"
-              placeholder="Search PO number, supplier, or notes..."
+              placeholder="Search order #, supplier, or notes..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -217,7 +296,12 @@ export function PurchaseOrdersPage() {
           >
             <option value="all">All Statuses</option>
             <option value="pending">Pending</option>
+            <option value="accepted">Accepted</option>
+            <option value="packed">Packed</option>
+            <option value="dispatched">Dispatched</option>
+            <option value="delivered">Delivered</option>
             <option value="received">Received</option>
+            <option value="rejected">Rejected</option>
             <option value="cancelled">Cancelled</option>
           </select>
         </div>
@@ -227,60 +311,85 @@ export function PurchaseOrdersPage() {
         ) : orders.length === 0 ? (
           <EmptyState
             icon={ClipboardList}
-            title="No purchase orders found"
-            description="Create a purchase order to replenish low-stock inventory from your suppliers."
+            title="No orders found"
+            description="Visit Buy Products (Marketplace) to place your first wholesale order with a registered supplier."
           />
         ) : (
           <div className="table-wrap">
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>PO Number</th>
+                  <th>Order # &amp; Type</th>
                   <th>Supplier</th>
-                  <th>Items</th>
-                  <th>Total Amount</th>
-                  <th>Status</th>
-                  <th>Created</th>
+                  <th>Total</th>
+                  <th>Order Status &amp; Timeline</th>
+                  <th>Payment</th>
                   <th style={{ textAlign: 'right' }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {orders.map((po) => (
-                  <tr key={po.id}>
-                    <td className="mono" style={{ fontWeight: 700 }}>
-                      {po.po_number}
-                    </td>
-                    <td>{po.supplier_name}</td>
-                    <td>{po.items?.length || 0} item(s)</td>
-                    <td className="tabular" style={{ fontWeight: 600 }}>
-                      {formatCurrency(po.total_amount, currencySymbol)}
-                    </td>
-                    <td>
-                      <StatusBadge status={po.status} />
-                    </td>
-                    <td style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                      {formatDateTime(po.created_at)}
-                    </td>
-                    <td>
-                      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
-                        <button
-                          type="button"
-                          className="btn btn-ghost btn-icon"
-                          title="View Details"
-                          onClick={() => setDetailPo(po)}
-                        >
-                          <Eye size={16} />
-                        </button>
-                        {canManage && po.status === 'pending' && (
-                          <>
+                {orders.map((po) => {
+                  const isB2B = po.order_mode === 'b2b';
+                  const canReceive = isB2B
+                    ? po.status === 'dispatched' || po.status === 'delivered'
+                    : po.status === 'pending';
+                  const canCancel = po.status === 'pending' || po.status === 'accepted';
+                  return (
+                    <tr key={po.id}>
+                      <td>
+                        <div className="mono" style={{ fontWeight: 700 }}>{po.po_number}</div>
+                        <span className="badge badge-neutral" style={{ marginTop: 4 }}>
+                          {isB2B ? 'Live B2B Order' : 'Internal Manual Record'}
+                        </span>
+                      </td>
+                      <td>
+                        <div style={{ fontWeight: 600 }}>{po.supplier_name}</div>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                          {po.items?.length || 0} item(s) • {formatDateTime(po.created_at)}
+                        </div>
+                      </td>
+                      <td className="tabular" style={{ fontWeight: 700 }}>
+                        {formatCurrency(po.total_amount, currencySymbol)}
+                      </td>
+                      <td>
+                        <StatusBadge status={po.status} />
+                        {isB2B && <OrderTimeline po={po} />}
+                      </td>
+                      <td>
+                        <StatusBadge status={po.payment_status || 'unpaid'} />
+                        <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: 3 }}>
+                          {String(po.payment_method || 'cod').toUpperCase()}
+                        </div>
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-icon"
+                            title="Order Details"
+                            onClick={() => setDetailPo(po)}
+                          >
+                            <Eye size={16} />
+                          </button>
+                          {canManage && po.payment_status !== 'paid' && po.status !== 'rejected' && po.status !== 'cancelled' && (
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              onClick={() => openPayModal(po)}
+                            >
+                              <QrCode size={14} /> Pay Supplier
+                            </button>
+                          )}
+                          {canManage && canReceive && (
                             <button
                               type="button"
                               className="btn btn-success btn-sm"
                               onClick={() => handleReceive(po)}
                             >
-                              <CheckCircle2 size={14} />
-                              Receive
+                              <CheckCircle2 size={14} /> Confirm Delivery
                             </button>
+                          )}
+                          {canManage && canCancel && (
                             <button
                               type="button"
                               className="btn btn-ghost btn-icon"
@@ -290,23 +399,23 @@ export function PurchaseOrdersPage() {
                             >
                               <Ban size={16} />
                             </button>
-                          </>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
       </div>
 
-      {/* Create PO Modal */}
+      {/* Internal Manual PO Modal (for unregistered external suppliers) */}
       <Modal
         isOpen={createOpen}
         onClose={() => setCreateOpen(false)}
-        title="New Purchase Order"
+        title="Record Manual Order (Unregistered External Supplier)"
         size="lg"
         footer={
           <>
@@ -317,17 +426,22 @@ export function PurchaseOrdersPage() {
               Cancel
             </button>
             <button type="submit" form="po-form" className="btn btn-primary" disabled={saving}>
-              {saving ? 'Creating...' : 'Create PO'}
+              {saving ? 'Saving...' : 'Save Internal Record'}
             </button>
           </>
         }
       >
-        <form id="po-form" onSubmit={handleCreatePo} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div className="alert-banner warning" style={{ fontSize: '0.84rem' }}>
+          <span>
+            <strong>Internal Record Only:</strong> Use this form only for suppliers who are{' '}
+            <em>not</em> registered on StockMaster. These records are not sent automatically to
+            external suppliers. For registered distributors, use <strong>Buy Products</strong>.
+          </span>
+        </div>
+        <form id="po-form" onSubmit={handleCreateManualPo} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div className="form-grid">
             <div className="form-group">
-              <label className="form-label">
-                Supplier<span className="form-required">*</span>
-              </label>
+              <label className="form-label">External Supplier<span className="form-required">*</span></label>
               <select
                 className="form-control"
                 required
@@ -336,19 +450,17 @@ export function PurchaseOrdersPage() {
               >
                 <option value="">Select supplier...</option>
                 {suppliers.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
+                  <option key={s.id} value={s.id}>{s.name}</option>
                 ))}
               </select>
             </div>
             <div className="form-group">
-              <label className="form-label">Order Notes</label>
+              <label className="form-label">Notes</label>
               <input
                 className="form-control"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Expected delivery or instructions..."
+                placeholder="Invoice # or phone order note"
               />
             </div>
           </div>
@@ -360,7 +472,6 @@ export function PurchaseOrdersPage() {
                 <Plus size={14} /> Add Product
               </button>
             </div>
-
             {lines.map((line, idx) => (
               <div key={idx} className="po-line-row">
                 <div className="form-group">
@@ -373,9 +484,7 @@ export function PurchaseOrdersPage() {
                   >
                     <option value="">Select product...</option>
                     {products.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name} ({p.sku})
-                      </option>
+                      <option key={p.id} value={p.id}>{p.name} ({p.sku})</option>
                     ))}
                   </select>
                 </div>
@@ -406,8 +515,7 @@ export function PurchaseOrdersPage() {
                   type="button"
                   className="btn btn-ghost btn-icon"
                   disabled={lines.length === 1}
-                  onClick={() => removeLine(idx)}
-                  aria-label="Remove line"
+                  onClick={() => setLines((p) => p.filter((_, i) => i !== idx))}
                 >
                   <Trash2 size={16} />
                 </button>
@@ -417,7 +525,67 @@ export function PurchaseOrdersPage() {
         </form>
       </Modal>
 
-      {/* PO Detail Modal */}
+      {/* Supplier Direct Payment & UPI QR Modal */}
+      <Modal
+        isOpen={Boolean(payPo)}
+        onClose={() => setPayPo(null)}
+        title={`Pay Supplier — ${payPo?.po_number || ''}`}
+        footer={
+          <>
+            <button type="button" className="btn btn-secondary" onClick={() => setPayPo(null)}>
+              Close
+            </button>
+            <button type="submit" form="sup-pay-form" className="btn btn-primary" disabled={paying}>
+              {paying ? 'Recording...' : 'Submit Payment Reference'}
+            </button>
+          </>
+        }
+      >
+        {payPo && (
+          <form id="sup-pay-form" onSubmit={handleSubmitPayment} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            {qrData && (
+              <UpiQrCard
+                upiUri={qrData.upi_uri}
+                upiId={qrData.upi_id}
+                recipientName={qrData.recipient_name}
+                amount={qrData.amount}
+                isSimulatedDemo={qrData.is_simulated_demo}
+                notice={qrData.notice}
+              />
+            )}
+
+            <div className="form-grid">
+              <div className="form-group">
+                <label className="form-label">Payment Method</label>
+                <select
+                  className="form-control"
+                  value={payMethod}
+                  onChange={(e) => setPayMethod(e.target.value)}
+                >
+                  <option value="upi">UPI Direct Scan</option>
+                  <option value="bank_transfer">Bank Transfer (NEFT/IMPS)</option>
+                  <option value="cod">Cash on Delivery</option>
+                  <option value="pay_later">Pay Later / Credit</option>
+                </select>
+              </div>
+              <div className="form-group">
+                <label className="form-label">Transaction Ref / UTR #</label>
+                <input
+                  className="form-control mono"
+                  value={payRef}
+                  onChange={(e) => setPayRef(e.target.value)}
+                  placeholder="UTR or slip reference"
+                />
+              </div>
+            </div>
+            <p className="form-help">
+              Submitting a reference notifies the supplier to verify funds in their account and mark the order Paid.
+            </p>
+          </form>
+        )}
+      </Modal>
+
+      {/* Order Detail & Timeline Modal */}
       <Modal
         isOpen={Boolean(detailPo)}
         onClose={() => setDetailPo(null)}
@@ -425,29 +593,20 @@ export function PurchaseOrdersPage() {
         size="lg"
       >
         {detailPo && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, justifyContent: 'space-between', alignItems: 'center' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
               <div>
-                <div>
-                  <strong>Status:</strong> <StatusBadge status={detailPo.status} />
-                </div>
-                <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginTop: 4 }}>
-                  Created by {detailPo.created_by?.name} on {formatDateTime(detailPo.created_at)}
-                </div>
-                {detailPo.received_at && (
-                  <div style={{ fontSize: '0.84rem', color: 'var(--success-text)', marginTop: 2 }}>
-                    Received by {detailPo.received_by?.name} on {formatDateTime(detailPo.received_at)}
-                  </div>
-                )}
+                <StatusBadge status={detailPo.status} />{' '}
+                <StatusBadge status={detailPo.payment_status || 'unpaid'} />
               </div>
-              <div style={{ fontSize: '1.2rem', fontWeight: 700 }}>
+              <div style={{ fontSize: '1.15rem', fontWeight: 800 }}>
                 Total: {formatCurrency(detailPo.total_amount, currencySymbol)}
               </div>
             </div>
 
-            {detailPo.notes && (
-              <div style={{ padding: 12, background: 'var(--bg-subtle)', borderRadius: 'var(--radius-md)', fontSize: '0.88rem' }}>
-                <strong>Notes:</strong> {detailPo.notes}
+            {detailPo.delivery_address && (
+              <div style={{ fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
+                <strong>Delivery Address:</strong> {detailPo.delivery_address}
               </div>
             )}
 
@@ -458,25 +617,36 @@ export function PurchaseOrdersPage() {
                     <th>SKU</th>
                     <th>Product</th>
                     <th>Qty</th>
-                    <th>Unit Cost</th>
-                    <th>Line Total</th>
+                    <th>Wholesale Price</th>
+                    <th>Total</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {detailPo.items.map((item, idx) => (
+                  {detailPo.items.map((it, idx) => (
                     <tr key={idx}>
-                      <td className="mono">{item.sku}</td>
-                      <td>{item.product_name}</td>
-                      <td className="mono">{item.quantity}</td>
-                      <td className="tabular">{formatCurrency(item.unit_cost, currencySymbol)}</td>
-                      <td className="tabular" style={{ fontWeight: 600 }}>
-                        {formatCurrency(item.line_total, currencySymbol)}
-                      </td>
+                      <td className="mono">{it.sku}</td>
+                      <td>{it.product_name}</td>
+                      <td className="mono">{it.quantity}</td>
+                      <td className="tabular">{formatCurrency(it.unit_cost, currencySymbol)}</td>
+                      <td className="tabular" style={{ fontWeight: 700 }}>{formatCurrency(it.line_total, currencySymbol)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
+
+            {detailPo.status_history?.length > 0 && (
+              <div>
+                <h4 style={{ marginBottom: 8 }}>Tracking History</h4>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.83rem' }}>
+                  {detailPo.status_history.map((h, i) => (
+                    <div key={i} style={{ padding: '6px 10px', background: 'var(--bg-subtle)', borderRadius: 'var(--radius-sm)' }}>
+                      <strong>{String(h.status).toUpperCase()}</strong> — {h.note} ({h.updated_by}, {formatDateTime(h.timestamp)})
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
       </Modal>

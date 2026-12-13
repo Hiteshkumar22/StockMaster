@@ -127,6 +127,51 @@ def ensure_indexes(db):
     db.purchase_orders.create_index(
         [("business_id", ASCENDING), ("supplier_id", ASCENDING)]
     )
+    db.purchase_orders.create_index(
+        [("supplier_business_id", ASCENDING), ("status", ASCENDING), ("created_at", DESCENDING)]
+    )
+
+    # Supplier Wholesale Product Listings (B2B Marketplace)
+    db.supplier_products.create_index(
+        [("supplier_business_id", ASCENDING), ("sku_upper", ASCENDING)], unique=True
+    )
+    db.supplier_products.create_index(
+        [("status", ASCENDING), ("category_name", ASCENDING)]
+    )
+    db.supplier_products.create_index([("supplier_business_id", ASCENDING), ("status", ASCENDING)])
+
+    # POS Sales & Customer Bills
+    db.sales.create_index(
+        [("business_id", ASCENDING), ("bill_number", ASCENDING)], unique=True
+    )
+    db.sales.create_index(
+        [("business_id", ASCENDING), ("idempotency_key", ASCENDING)],
+        unique=True,
+        partialFilterExpression={"idempotency_key": {"$type": "string"}},
+    )
+    db.sales.create_index(
+        [("business_id", ASCENDING), ("created_at", DESCENDING)]
+    )
+
+    # Business Expenses
+    db.expenses.create_index(
+        [("business_id", ASCENDING), ("expense_date", DESCENDING)]
+    )
+
+    # Payment Records (Shopkeeper <-> Supplier and Customer -> Shopkeeper)
+    db.payment_records.create_index(
+        [("business_id", ASCENDING), ("created_at", DESCENDING)]
+    )
+    db.payment_records.create_index(
+        [("counterparty_business_id", ASCENDING), ("created_at", DESCENDING)]
+    )
+    db.payment_records.create_index(
+        [("related_type", ASCENDING), ("related_id", ASCENDING)]
+    )
+
+    # Employee Invitations
+    db.invitations.create_index([("invite_code", ASCENDING)], unique=True)
+    db.invitations.create_index([("business_id", ASCENDING), ("status", ASCENDING)])
 
     # Notifications / Smart Alerts
     db.notifications.create_index(

@@ -36,10 +36,9 @@ StockMaster solves this cleanly using a **two-layer near-real-time synchronizati
 
 ```bash
 cd E:\StockMaster
-git init
+git status   # Confirm .env, node_modules/, dist/, and *.zip are NOT listed
 git add .
-git status   # Confirm .env and node_modules/ are NOT staged
-git commit -m "feat: complete StockMaster full-stack inventory management system"
+git commit -m "feat: StockMaster Smart Retail & POS deployment ready"
 git branch -M main
 git remote add origin https://github.com/<your-username>/stockmaster.git
 git push -u origin main
@@ -58,12 +57,12 @@ StockMaster includes a root `vercel.json`:
   "functions": {
     "api/index.py": {
       "maxDuration": 15,
-      "excludeFiles": "{tests/**,docs/**,frontend/node_modules/**}"
+      "excludeFiles": "{tests/**,docs/**,frontend/**,*.zip}"
     }
   },
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/index.py" },
-    { "source": "/((?!api/|assets/|favicon\\.svg).*)", "destination": "/index.html" }
+    { "source": "/((?!api/|assets/|products/|favicon\\.svg|robots\\.txt).*)", "destination": "/index.html" }
   ]
 }
 ```
@@ -80,7 +79,7 @@ StockMaster includes a root `vercel.json`:
    - `CORS_ORIGINS`: `https://<your-project>.vercel.app`
    - `ALLOW_DEMO_MODE`: `true`
 5. Click **Deploy**.
-6. Verify live health check at `https://<your-project>.vercel.app/api/health` -> expects `{"status": "ok", "database": "connected"}`.
+6. Verify live health check at `https://<your-project>.vercel.app/api/health` -> expects `{"status": "ok", "database": "connected", "jwt_configured": true, "debug": false, "environment": "production"}`.
 
 ---
 

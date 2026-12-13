@@ -1,77 +1,74 @@
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
-  BarChart3,
-  BellRing,
   Box,
   CheckCircle2,
   ClipboardCheck,
-  Database,
+  Languages,
   Layers,
-  Lock,
   Moon,
-  PackageCheck,
-  RefreshCw,
-  ScanBarcode,
+  Printer,
+  QrCode,
   ShieldCheck,
+  ShoppingBag,
+  ShoppingCart,
+  Store,
   Sun,
+  TrendingUp,
   Truck,
+  Users,
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 
 export function LandingPage() {
   const { theme, toggleTheme } = useTheme();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isSupplier } = useAuth();
+  const { lang, toggleLang } = useLanguage();
 
-  const features = [
-    {
-      icon: PackageCheck,
-      title: 'Product & SKU Catalog',
-      desc: 'Track SKUs, purchase & selling prices, minimum thresholds, suppliers, and barcodes in one clean catalog.',
-    },
-    {
-      icon: RefreshCw,
-      title: 'Atomic Stock Operations',
-      desc: 'Process stock-in, stock-out, and audit adjustments with concurrency-safe checks that prevent negative stock.',
-    },
-    {
-      icon: BellRing,
-      title: 'Smart Restock Alerts',
-      desc: 'Automatic low-stock, out-of-stock, restock-needed, and pending purchase order alerts surfaced in real time.',
-    },
-    {
-      icon: ClipboardCheck,
-      title: 'Purchase Order Lifecycle',
-      desc: 'Draft multi-item supplier orders, monitor pending deliveries, and receive stock atomically without double-counting.',
-    },
-    {
-      icon: ScanBarcode,
-      title: 'Barcode Scanner Ready',
-      desc: 'Generate printable Code128 labels and look up items instantly using USB keyboard-wedge scanners or manual entry.',
-    },
-    {
-      icon: BarChart3,
-      title: 'Reports, CSV & PDF Export',
-      desc: 'Generate inventory valuation, supplier performance, date-wise, and category-wise reports with instant CSV & PDF downloads.',
-    },
-  ];
-
-  const steps = [
+  const cycleSteps = [
     {
       num: '01',
-      title: 'Create Your Workspace',
-      desc: 'Register your retail shop or warehouse to provision an isolated MongoDB Atlas workspace with Admin RBAC.',
+      icon: Truck,
+      title: 'Supplier Lists Wholesale Stock',
+      desc: 'Distributors publish wholesale products, sizes, available quantities, and wholesale prices.',
     },
     {
       num: '02',
-      title: 'Organize Catalog & Suppliers',
-      desc: 'Add categories, link trusted suppliers, and import products with minimum stock alerts and generated barcodes.',
+      icon: ShoppingBag,
+      title: 'Shopkeeper Buys & Receives',
+      desc: 'Shopkeepers order from the B2B Marketplace, track dispatch, and confirm delivery to auto-increase stock.',
     },
     {
       num: '03',
-      title: 'Track Movements & Reorder',
-      desc: 'Record daily stock-in/out or receive purchase orders while dashboards, valuations, and alerts sync automatically.',
+      icon: ShoppingCart,
+      title: 'Fast POS Billing & Direct Pay',
+      desc: 'Customers pay the shopkeeper directly via Cash, Card, or dynamic shop UPI QR, and receive a printed bill.',
+    },
+    {
+      num: '04',
+      icon: TrendingUp,
+      title: 'Auto Stock & Profit Reports',
+      desc: 'Every sale deducts stock, records COGS, and updates Today’s Sales, Gross Profit, and Low-Stock Alerts.',
+    },
+  ];
+
+  const accountTypes = [
+    {
+      icon: Store,
+      title: 'Shopkeeper / Shop Owner',
+      desc: 'Buy wholesale goods from suppliers, manage shop inventory, run the POS Billing Counter, collect direct payments, invite staff, and track profit.',
+    },
+    {
+      icon: Truck,
+      title: 'Supplier / Distributor',
+      desc: 'Publish wholesale products and prices, accept or reject shopkeeper orders, pack and dispatch deliveries, and verify incoming payments.',
+    },
+    {
+      icon: Users,
+      title: 'Shop Employee (Cashier)',
+      desc: 'Join an existing shop using an authorized invite code from the shop owner to bill customers, print receipts, and check stock safely.',
     },
   ];
 
@@ -83,17 +80,31 @@ export function LandingPage() {
             <div className="brand-icon">
               <Box size={19} />
             </div>
-            <span>StockMaster</span>
+            <div>
+              <div>StockMaster</div>
+              <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', fontWeight: 500 }}>
+                Smart Retail &amp; POS System
+              </div>
+            </div>
           </Link>
 
           <nav className="landing-links" aria-label="Landing navigation">
-            <a href="#features">Features</a>
-            <a href="#benefits">Benefits</a>
-            <a href="#how-it-works">How It Works</a>
-            <a href="#preview">Dashboard Preview</a>
+            <a href="#workflow">Business Cycle</a>
+            <a href="#accounts">Account Types</a>
+            <a href="#features">POS &amp; Payments</a>
+            <a href="#preview">Demo Preview</a>
           </nav>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={toggleLang}
+              aria-label="Toggle language"
+            >
+              <Languages size={14} />
+              {lang === 'en' ? 'हिंदी' : 'EN'}
+            </button>
             <button
               type="button"
               className="btn btn-secondary btn-icon"
@@ -103,7 +114,7 @@ export function LandingPage() {
               {theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
             </button>
             {isAuthenticated ? (
-              <Link to="/dashboard" className="btn btn-primary">
+              <Link to={isSupplier ? '/supplier' : '/dashboard'} className="btn btn-primary">
                 Open Dashboard
                 <ArrowRight size={16} />
               </Link>
@@ -125,43 +136,43 @@ export function LandingPage() {
         <div className="landing-container hero-grid">
           <div>
             <div className="hero-eyebrow">
-              <Database size={15} />
-              Cloud-Backed Real-Time Inventory Platform
+              <Store size={15} />
+              Smart Retail Management &amp; POS System
             </div>
             <h1 className="hero-title">
-              Precision inventory control for modern retail &amp; warehouses.
+              From wholesale supplier to customer bill — one clear retail workflow.
             </h1>
             <p className="hero-desc">
-              StockMaster unifies product catalogs, atomic stock movements, supplier purchase
-              orders, barcode lookups, and financial valuation reports on MongoDB Atlas —
-              eliminating stockouts and manual spreadsheet errors.
+              StockMaster connects Distributors and Karyana / Retail Shopkeepers on one platform.
+              Order wholesale stock, confirm deliveries, bill walk-in customers with Cash or direct
+              UPI QR codes, print 58mm/80mm/A4 bills, and track real net profit automatically.
             </p>
             <div className="hero-cta">
               <Link to="/register" className="btn btn-primary btn-lg">
-                Start Free Workspace
+                Create Shop or Supplier Account
                 <ArrowRight size={18} />
               </Link>
               <Link to="/login?demo=true" className="btn btn-secondary btn-lg">
-                Explore Live Demo
+                Try Interactive Demo
               </Link>
             </div>
             <div
               style={{
                 display: 'flex',
                 flexWrap: 'wrap',
-                gap: 18,
+                gap: 16,
                 fontSize: '0.86rem',
                 color: 'var(--text-secondary)',
               }}
             >
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <CheckCircle2 size={16} color="var(--success)" /> Role-Based Access Control
+                <CheckCircle2 size={16} color="var(--success)" /> Direct Shopkeeper &amp; Supplier UPI QR
               </span>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <CheckCircle2 size={16} color="var(--success)" /> Zero Negative Stock Guarantee
+                <CheckCircle2 size={16} color="var(--success)" /> No Customer Account Needed
               </span>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <CheckCircle2 size={16} color="var(--success)" /> CSV &amp; PDF Reports
+                <CheckCircle2 size={16} color="var(--success)" /> Thermal &amp; A4 Bill Printing
               </span>
             </div>
           </div>
@@ -179,78 +190,32 @@ export function LandingPage() {
                   fontFamily: 'var(--font-mono)',
                 }}
               >
-                app.stockmaster / dashboard
+                Example Cycle: Rajat Karyana Store &amp; Coca-Cola 750ml
               </span>
             </div>
-            <div style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <div className="grid-2" style={{ gap: 12 }}>
-                <div className="card" style={{ padding: 14 }}>
-                  <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
-                    Inventory Valuation
-                  </div>
-                  <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4 }}>
-                    ₹3,84,920.00
-                  </div>
-                  <span className="badge badge-success" style={{ marginTop: 6 }}>
-                    Live MongoDB Sync
-                  </span>
+            <div style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div className="card" style={{ padding: 14 }}>
+                <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                  1. Supplier Wholesale Listing (Rajat Beverages Distributor)
                 </div>
-                <div className="card" style={{ padding: 14 }}>
-                  <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
-                    Active Alerts
-                  </div>
-                  <div style={{ fontSize: '1.35rem', fontWeight: 700, marginTop: 4 }}>
-                    5 Actionable
-                  </div>
-                  <span className="badge badge-warning" style={{ marginTop: 6 }}>
-                    Auto-Generated
-                  </span>
+                <div style={{ fontWeight: 700, marginTop: 4 }}>
+                  Coca-Cola 750ml — 500 bottles @ ₹35.00 wholesale
                 </div>
               </div>
-
               <div className="card" style={{ padding: 14 }}>
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    marginBottom: 10,
-                    fontSize: '0.82rem',
-                    fontWeight: 600,
-                  }}
-                >
-                  <span>7-Day Stock Flow</span>
-                  <span style={{ color: 'var(--success-text)' }}>In vs Out</span>
+                <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                  2. Shopkeeper Buys &amp; Receives Delivery
                 </div>
-                <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10, height: 84 }}>
-                  {[58, 76, 44, 92, 68, 84, 72].map((h, i) => (
-                    <div
-                      key={i}
-                      style={{
-                        flex: 1,
-                        display: 'flex',
-                        gap: 3,
-                        alignItems: 'flex-end',
-                        height: '100%',
-                      }}
-                    >
-                      <div
-                        style={{
-                          flex: 1,
-                          height: `${h}%`,
-                          background: 'var(--success)',
-                          borderRadius: '4px 4px 0 0',
-                        }}
-                      />
-                      <div
-                        style={{
-                          flex: 1,
-                          height: `${Math.max(22, h - 22)}%`,
-                          background: 'var(--primary)',
-                          borderRadius: '4px 4px 0 0',
-                        }}
-                      />
-                    </div>
-                  ))}
+                <div style={{ fontWeight: 700, marginTop: 4 }}>
+                  Orders 50 bottles (₹1,750) → Delivery Confirmed → Shop Stock: 50
+                </div>
+              </div>
+              <div className="card" style={{ padding: 14 }}>
+                <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                  3. Customer POS Bill @ ₹40/bottle
+                </div>
+                <div style={{ fontWeight: 700, marginTop: 4, color: 'var(--success-text)' }}>
+                  5 sold = ₹200 Bill • Stock left: 45 • COGS: ₹175 • Gross Profit: ₹25
                 </div>
               </div>
             </div>
@@ -258,25 +223,30 @@ export function LandingPage() {
         </div>
       </section>
 
-      <section id="features" className="landing-section">
+      <section id="workflow" className="landing-section">
         <div className="landing-container">
           <div className="section-heading">
-            <h2>Everything required to run stock operations cleanly</h2>
+            <h2>Complete 4-Step Retail &amp; Supply Chain Cycle</h2>
             <p>
-              Built with modular REST APIs, transactional safety, and an uncluttered interface
-              crafted for speed on desktop, tablet, and mobile.
+              Every action clearly shows who initiates it, where the money goes, and how inventory
+              updates automatically.
             </p>
           </div>
-          <div className="grid-3">
-            {features.map((feat) => {
-              const Icon = feat.icon;
+          <div className="grid-4">
+            {cycleSteps.map((s) => {
+              const Icon = s.icon;
               return (
-                <div key={feat.title} className="card card-interactive card-body">
-                  <div className="kpi-icon primary" style={{ marginBottom: 14 }}>
-                    <Icon size={20} />
+                <div key={s.num} className="card card-interactive card-body">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12 }}>
+                    <div className="kpi-icon primary">
+                      <Icon size={20} />
+                    </div>
+                    <span className="mono" style={{ fontWeight: 700, color: 'var(--text-muted)' }}>
+                      {s.num}
+                    </span>
                   </div>
-                  <h3 style={{ fontSize: '1.05rem', marginBottom: 8 }}>{feat.title}</h3>
-                  <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)' }}>{feat.desc}</p>
+                  <h3 style={{ fontSize: '1rem', marginBottom: 8 }}>{s.title}</h3>
+                  <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)' }}>{s.desc}</p>
                 </div>
               );
             })}
@@ -284,74 +254,71 @@ export function LandingPage() {
         </div>
       </section>
 
-      <section id="benefits" className="landing-section" style={{ background: 'var(--bg-surface)' }}>
+      <section id="accounts" className="landing-section" style={{ background: 'var(--bg-surface)' }}>
         <div className="landing-container">
           <div className="section-heading">
-            <h2>Engineered for data accuracy and security</h2>
+            <h2>Three Clear Account Types (Plus Walk-In Customers)</h2>
             <p>
-              Backend-enforced authorization and atomic MongoDB operations protect your business
-              metrics against race conditions and unauthorized changes.
+              Customers visiting your physical shop never need an account. Staff members join safely
+              through owner-issued invite codes.
             </p>
           </div>
           <div className="grid-3">
-            <div className="card card-body">
-              <div className="kpi-icon success" style={{ marginBottom: 12 }}>
-                <ShieldCheck size={20} />
-              </div>
-              <h3 style={{ fontSize: '1rem', marginBottom: 6 }}>Multi-Role Governance</h3>
-              <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
-                Separate Admin, Manager, and Employee permissions enforced at every Flask API
-                endpoint with bcrypt hashing and signed JWT sessions.
-              </p>
-            </div>
-            <div className="card card-body">
-              <div className="kpi-icon warning" style={{ marginBottom: 12 }}>
-                <Lock size={20} />
-              </div>
-              <h3 style={{ fontSize: '1rem', marginBottom: 6 }}>Idempotent Transactions</h3>
-              <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
-                Idempotency keys and atomic status transitions prevent duplicate stock deductions
-                and double-received purchase orders.
-              </p>
-            </div>
-            <div className="card card-body">
-              <div className="kpi-icon info" style={{ marginBottom: 12 }}>
-                <Truck size={20} />
-              </div>
-              <h3 style={{ fontSize: '1rem', marginBottom: 6 }}>End-to-End Audit Trail</h3>
-              <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
-                Every product edit, stock adjustment, and PO receipt records the responsible user
-                and UTC timestamp automatically.
-              </p>
-            </div>
+            {accountTypes.map((acc) => {
+              const Icon = acc.icon;
+              return (
+                <div key={acc.title} className="card card-body">
+                  <div className="kpi-icon success" style={{ marginBottom: 12 }}>
+                    <Icon size={20} />
+                  </div>
+                  <h3 style={{ fontSize: '1.05rem', marginBottom: 8 }}>{acc.title}</h3>
+                  <p style={{ fontSize: '0.89rem', color: 'var(--text-secondary)' }}>{acc.desc}</p>
+                </div>
+              );
+            })}
           </div>
         </div>
       </section>
 
-      <section id="how-it-works" className="landing-section">
+      <section id="features" className="landing-section">
         <div className="landing-container">
           <div className="section-heading">
-            <h2>How StockMaster works</h2>
-            <p>Go from manual spreadsheets to live cloud inventory tracking in three steps.</p>
+            <h2>Built for Everyday Shopkeepers &amp; Fast Billing</h2>
+            <p>
+              Direct-to-merchant payments, thermal receipt printing, and strict inventory accuracy.
+            </p>
           </div>
           <div className="grid-3">
-            {steps.map((s) => (
-              <div key={s.num} className="card card-body">
-                <div
-                  className="mono"
-                  style={{
-                    fontSize: '0.85rem',
-                    fontWeight: 700,
-                    color: 'var(--primary-text)',
-                    marginBottom: 10,
-                  }}
-                >
-                  STEP {s.num}
-                </div>
-                <h3 style={{ fontSize: '1.05rem', marginBottom: 8 }}>{s.title}</h3>
-                <p style={{ fontSize: '0.89rem', color: 'var(--text-secondary)' }}>{s.desc}</p>
+            <div className="card card-body">
+              <div className="kpi-icon primary" style={{ marginBottom: 12 }}>
+                <QrCode size={20} />
               </div>
-            ))}
+              <h3 style={{ fontSize: '1rem', marginBottom: 6 }}>Direct UPI QR &amp; Cash Billing</h3>
+              <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
+                Money goes 100% directly to the Shopkeeper or Supplier UPI ID. No third-party
+                gateway fees or pooled developer accounts.
+              </p>
+            </div>
+            <div className="card card-body">
+              <div className="kpi-icon info" style={{ marginBottom: 12 }}>
+                <Printer size={20} />
+              </div>
+              <h3 style={{ fontSize: '1rem', marginBottom: 6 }}>58mm / 80mm / A4 Print Bills</h3>
+              <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
+                Print clean retail receipts immediately after payment or reprint any past bill
+                without re-deducting inventory.
+              </p>
+            </div>
+            <div className="card card-body">
+              <div className="kpi-icon warning" style={{ marginBottom: 12 }}>
+                <ClipboardCheck size={20} />
+              </div>
+              <h3 style={{ fontSize: '1rem', marginBottom: 6 }}>Atomic Stock &amp; Profit Accuracy</h3>
+              <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
+                Weighted Average Costing, duplicate bill prevention, negative-stock guards, and
+                real Gross &amp; Net Profit analytics.
+              </p>
+            </div>
           </div>
         </div>
       </section>
@@ -370,12 +337,12 @@ export function LandingPage() {
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <Layers size={18} color="var(--primary)" />
             <strong>StockMaster</strong>
-            <span>• Real-Time Inventory Management System</span>
+            <span>• Smart Retail Management &amp; POS System</span>
           </div>
           <div style={{ display: 'flex', gap: 20 }}>
             <Link to="/login">Login</Link>
             <Link to="/register">Register</Link>
-            <Link to="/login?demo=true">Live Demo</Link>
+            <Link to="/login?demo=true">Demo Accounts</Link>
           </div>
         </div>
       </footer>

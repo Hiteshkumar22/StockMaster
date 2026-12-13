@@ -131,8 +131,27 @@ def get_dashboard():
         .limit(8)
     )
     pending_pos = db.purchase_orders.count_documents(
-        {"business_id": biz_id, "status": "pending"}
+        {"business_id": biz_id, "status": {"$in": ["pending", "accepted", "packed", "dispatched", "delivered"]}}
     )
+
+    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    today_sales_docs = list(
+        db.sales.find({"business_id": biz_id, "created_at": {"$gte": today_start}})
+    )
+    today_sales = round(sum(float(s.get("total_amount", 0.0)) for s in today_sales_docs), 2)
+    today_gross_profit = round(sum(float(s.get("gross_profit", 0.0)) for s in today_sales_docs), 2)
+
+    unpaid_pos = list(
+        db.purchase_orders.find(
+            {
+                "business_id": biz_id,
+                "status": {"$nin": ["rejected", "cancelled"]},
+                "payment_status": {"$ne": "paid"},
+            },
+            {"total_amount": 1},
+        )
+    )
+    pending_supplier_payments = round(sum(float(p.get("total_amount", 0.0)) for p in unpaid_pos), 2)
 
     biz = db.businesses.find_one({"_id": biz_id}, {"sync_version": 1})
 
@@ -149,6 +168,9 @@ def get_dashboard():
                 "low_stock_count": len(low_stock_products),
                 "out_of_stock_count": len(out_of_stock_products),
                 "pending_purchase_orders": pending_pos,
+                "today_sales": today_sales,
+                "today_gross_profit": today_gross_profit,
+                "pending_supplier_payments": pending_supplier_payments,
                 "stock_in_7d": stock_in_total_units,
                 "stock_out_7d": stock_out_total_units,
             },
